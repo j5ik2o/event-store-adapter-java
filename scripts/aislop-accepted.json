@@ -1359,8 +1359,7 @@
           "engine": "code-quality",
           "rule": "complexity/file-too-large",
           "file": "scripts/aislop-check-bootstrap.mjs",
-          "message": "File too large (limit: 400, flagged above 441 lines)",
-          "maxLines": 510
+          "message": "File too large (limit: 400, flagged above 441 lines)"
         }
       ]
     }
