@@ -2,12 +2,32 @@
 
 import os
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 from manifest_ops import MirrorError, verify_and_extract_archive
 
 DEPLOY_PLUGIN_GOAL = "org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy-file"
 DEFAULT_REPOSITORY_ID = "github"
+
+
+@dataclass(frozen=True)
+class ArchiveSpec:
+    manifest_path: Path
+    archive_path: Path
+    digest_path: Path
+    expected_archive_sha256: str
+
+
+@dataclass(frozen=True)
+class DeployOptions:
+    repository_url: str | None = None
+    repository_id: str = DEFAULT_REPOSITORY_ID
+    mvn_bin: str = "mvn"
+    dry_run: bool = False
+
+
+_DEFAULT_DEPLOY_OPTIONS = DeployOptions()
 
 
 def write_maven_settings(path: Path, repository_id: str) -> None:
@@ -82,45 +102,39 @@ def build_all_deploy_commands(
 
 def run_publish(
     coords: dict,
-    manifest_path: Path,
     repository: str,
-    archive_path: Path,
-    digest_path: Path,
-    expected_archive_sha256: str,
     work_dir: Path,
-    repository_url: str | None = None,
-    repository_id: str = DEFAULT_REPOSITORY_ID,
-    mvn_bin: str = "mvn",
-    dry_run: bool = False,
+    archive: ArchiveSpec,
+    options: DeployOptions = _DEFAULT_DEPLOY_OPTIONS,
 ) -> dict:
     if repository != coords["repository"]:
         raise MirrorError(f"repository mismatch: expected {coords['repository']}, got {repository}")
-    target_url = repository_url or coords["maven_url"]
+    target_url = options.repository_url or coords["maven_url"]
     extract_dir = work_dir / "extracted"
     verified = verify_and_extract_archive(
         coords=coords,
-        manifest_path=manifest_path,
-        archive_path=archive_path,
-        digest_path=digest_path,
-        expected_archive_sha256=expected_archive_sha256,
+        manifest_path=archive.manifest_path,
+        archive_path=archive.archive_path,
+        digest_path=archive.digest_path,
+        expected_archive_sha256=archive.expected_archive_sha256,
         extract_dir=extract_dir,
     )
     settings_path: Path | None = None
     if not target_url.startswith("file://"):
         settings_path = work_dir / "settings.xml"
-        write_maven_settings(settings_path, repository_id)
-        if not dry_run and (not os.environ.get("GITHUB_ACTOR") or not os.environ.get("GITHUB_TOKEN")):
+        write_maven_settings(settings_path, options.repository_id)
+        if not options.dry_run and (not os.environ.get("GITHUB_ACTOR") or not os.environ.get("GITHUB_TOKEN")):
             raise MirrorError("GITHUB_ACTOR and GITHUB_TOKEN must be set for remote deploy")
 
     commands = build_all_deploy_commands(
         coords=coords,
         extract_dir=extract_dir,
         repository_url=target_url,
-        repository_id=repository_id,
+        repository_id=options.repository_id,
         settings_path=settings_path,
-        mvn_bin=mvn_bin,
+        mvn_bin=options.mvn_bin,
     )
-    if dry_run:
+    if options.dry_run:
         return {
             "dry_run": True,
             "verified": verified,

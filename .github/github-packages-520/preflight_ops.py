@@ -5,6 +5,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 
 from manifest_ops import MirrorError
 
@@ -103,28 +104,33 @@ def http_get_paginated(
     return 200, items, pages
 
 
+@dataclass(frozen=True)
+class PreflightTarget:
+    owner: str
+    expected_repo: str
+    target_version: str
+    token: str
+    api_base: str
+    timeout: float
+
+
 def _check_coordinate_versions(
-    owner: str,
+    target: PreflightTarget,
     entry: dict,
-    expected_repo: str,
-    target_version: str,
     listed: dict | None,
-    token: str,
-    api_base: str,
-    timeout: float,
 ) -> dict:
     package_name = entry["package_name"]
     if listed is not None:
         linked_repo = (listed.get("repository") or {}).get("full_name")
-        if linked_repo is not None and linked_repo != expected_repo:
-            raise MirrorError(f"package {package_name} is linked to {linked_repo}, expected {expected_repo}")
+        if linked_repo is not None and linked_repo != target.expected_repo:
+            raise MirrorError(f"package {package_name} is linked to {linked_repo}, expected {target.expected_repo}")
     encoded_pkg = urllib.parse.quote(package_name, safe="")
     status, versions_raw, pages = http_get_paginated(
-        api_base,
-        f"/users/{owner}/packages/maven/{encoded_pkg}/versions?per_page=100",
-        token,
+        target.api_base,
+        f"/users/{target.owner}/packages/maven/{encoded_pkg}/versions?per_page=100",
+        target.token,
         allow_404=True,
-        timeout=timeout,
+        timeout=target.timeout,
     )
     if status == 404:
         if listed is not None:
@@ -144,7 +150,7 @@ def _check_coordinate_versions(
         if not isinstance(ver, dict) or not isinstance(ver.get("name"), str):
             raise MirrorError(f"unexpected version object for package {package_name}")
         version_names.append(ver["name"])
-    present = target_version in version_names
+    present = target.target_version in version_names
     return {
         "artifact_id": entry["artifact_id"],
         "package_name": package_name,
@@ -182,16 +188,19 @@ def run_preflight(
         listed_packages[item["name"]] = item
 
     target_version = coords["version"]
+    target = PreflightTarget(
+        owner=owner,
+        expected_repo=coords["repository"],
+        target_version=target_version,
+        token=token,
+        api_base=api_base,
+        timeout=timeout,
+    )
     coordinate_results = [
         _check_coordinate_versions(
-            owner=owner,
+            target=target,
             entry=entry,
-            expected_repo=coords["repository"],
-            target_version=target_version,
             listed=listed_packages.get(entry["package_name"]),
-            token=token,
-            api_base=api_base,
-            timeout=timeout,
         )
         for entry in coords["coordinates"]
     ]

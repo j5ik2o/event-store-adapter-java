@@ -25,6 +25,8 @@ from preflight_ops import DEFAULT_API_BASE, run_preflight
 from publish_ops import (
     DEFAULT_REPOSITORY_ID,
     DEPLOY_PLUGIN_GOAL,
+    ArchiveSpec,
+    DeployOptions,
     build_all_deploy_commands,
     build_deploy_command,
     run_publish,
@@ -35,6 +37,8 @@ __all__ = [
     "DEFAULT_API_BASE",
     "DEFAULT_REPOSITORY_ID",
     "DEPLOY_PLUGIN_GOAL",
+    "ArchiveSpec",
+    "DeployOptions",
     "MirrorError",
     "build_all_deploy_commands",
     "build_deploy_command",
@@ -148,16 +152,20 @@ def _dispatch(args: argparse.Namespace, coords: dict) -> int:
 
     result = run_publish(
         coords=coords,
-        manifest_path=args.manifest,
         repository=args.repository,
-        archive_path=args.archive,
-        digest_path=args.digest,
-        expected_archive_sha256=args.expected_archive_sha256,
         work_dir=args.work_dir,
-        repository_url=args.repository_url,
-        repository_id=args.repository_id,
-        mvn_bin=args.mvn_bin,
-        dry_run=args.dry_run,
+        archive=ArchiveSpec(
+            manifest_path=args.manifest,
+            archive_path=args.archive,
+            digest_path=args.digest,
+            expected_archive_sha256=args.expected_archive_sha256,
+        ),
+        options=DeployOptions(
+            repository_url=args.repository_url,
+            repository_id=args.repository_id,
+            mvn_bin=args.mvn_bin,
+            dry_run=args.dry_run,
+        ),
     )
     print(json.dumps(result, indent=2))
     return 0

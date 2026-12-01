@@ -207,13 +207,15 @@ class PublishCommandAndExecutionTest(unittest.TestCase):
 
         dry = helper.run_publish(
             coords=coords,
-            manifest_path=manifest_path,
             repository=coords["repository"],
-            archive_path=archive,
-            digest_path=digest,
-            expected_archive_sha256=res["archive_sha256"],
             work_dir=self.tmpdir / "work",
-            dry_run=True,
+            archive=helper.ArchiveSpec(
+                manifest_path=manifest_path,
+                archive_path=archive,
+                digest_path=digest,
+                expected_archive_sha256=res["archive_sha256"],
+            ),
+            options=helper.DeployOptions(dry_run=True),
         )
         cmds = dry["commands"]
         self.assertEqual([c["artifact_id"] for c in cmds], EXPECTED_ORDER)
@@ -257,14 +259,18 @@ class PublishCommandAndExecutionTest(unittest.TestCase):
             with self.assertRaises(helper.MirrorError) as ctx:
                 helper.run_publish(
                     coords=coords,
-                    manifest_path=manifest_path,
                     repository=coords["repository"],
-                    archive_path=archive,
-                    digest_path=digest,
-                    expected_archive_sha256=res["archive_sha256"],
                     work_dir=self.tmpdir / "work-fail",
-                    repository_url=f"file://{self.tmpdir / 'dest'}",
-                    mvn_bin=str(fake_mvn),
+                    archive=helper.ArchiveSpec(
+                        manifest_path=manifest_path,
+                        archive_path=archive,
+                        digest_path=digest,
+                        expected_archive_sha256=res["archive_sha256"],
+                    ),
+                    options=helper.DeployOptions(
+                        repository_url=f"file://{self.tmpdir / 'dest'}",
+                        mvn_bin=str(fake_mvn),
+                    ),
                 )
         finally:
             if prev_log is None:
