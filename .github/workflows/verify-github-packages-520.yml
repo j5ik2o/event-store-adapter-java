@@ -1,0 +1,72 @@
+name: Verify v5.2.0 on GitHub Packages
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: verify-github-packages-520-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify v5.2.0 files and Gradle resolution on GitHub Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      # No gradle/actions/setup-gradle here on purpose: the resolution step must
+      # start from a completely empty GRADLE_USER_HOME, so every dependency and
+      # even the wrapper distribution is populated only by this workflow run.
+
+      - name: Fetch and verify all 30 published files with SHA-256 and POM checks
+        id: fetch_verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/verify_ops.py" fetch-verify \
+            --coordinates "${GITHUB_WORKSPACE}/.github/github-packages-520/coordinates.json" \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256" \
+            --maven-url "https://maven.pkg.github.com/j5ik2o/event-store-adapter-java" \
+            --dest "${RUNNER_TEMP}/published-files"
+
+      - name: Resolve all 6 coordinates with a fresh Gradle cache
+        id: gradle_verify
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GRADLE_USER_HOME: ${{ runner.temp }}/verify-gradle-home
+        run: |
+          set -euo pipefail
+          CONSUMER_DIR="${RUNNER_TEMP}/verify-consumer"
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/verify_ops.py" reset-dir \
+            --path "$GRADLE_USER_HOME"
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/verify_ops.py" write-consumer \
+            --coordinates "${GITHUB_WORKSPACE}/.github/github-packages-520/coordinates.json" \
+            --maven-url "https://maven.pkg.github.com/j5ik2o/event-store-adapter-java" \
+            --consumer-dir "$CONSUMER_DIR"
+          "${GITHUB_WORKSPACE}/gradlew" -p "$CONSUMER_DIR" --no-daemon verifyRuntimeClasspath
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/verify_ops.py" verify-resolved \
+            --coordinates "${GITHUB_WORKSPACE}/.github/github-packages-520/coordinates.json" \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256" \
+            --gradle-home "$GRADLE_USER_HOME"
