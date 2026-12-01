@@ -1,0 +1,64 @@
+import java.nio.file.Files
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+gradle.projectsEvaluated {
+    allprojects { proj ->
+        proj.tasks.withType(org.gradle.plugins.signing.Sign).configureEach {
+            enabled = false
+        }
+        proj.tasks.withType(org.gradle.api.tasks.bundling.AbstractArchiveTask).configureEach {
+            preserveFileTimestamps = false
+            reproducibleFileOrder = true
+            dirPermissions { unix("0755") }
+            filePermissions { unix("0644") }
+        }
+        proj.tasks.withType(org.gradle.api.tasks.javadoc.Javadoc).configureEach {
+            options.locale = "en_US"
+            options.encoding = "UTF-8"
+            options.jFlags("-Duser.language=en", "-Duser.country=US", "-Duser.timezone=UTC")
+            if (options instanceof org.gradle.external.javadoc.StandardJavadocDocletOptions) {
+                options.noTimestamp = true
+                options.charSet = "UTF-8"
+                options.docEncoding = "UTF-8"
+            }
+            doLast { task ->
+                def dest = task.destinationDir
+                if (dest != null && dest.isDirectory()) {
+                    def fixedMillis = LocalDateTime.of(1980, 2, 1, 0, 0, 0)
+                        .atZone(ZoneId.systemDefault())
+                        .toInstant()
+                        .toEpochMilli()
+                    dest.eachFileRecurse { f ->
+                        if (f.isFile() && f.name.endsWith(".zip")) {
+                            def tmp = new File(f.parentFile, f.name + ".repro.tmp")
+                            def entriesData = new TreeMap<String, byte[]>()
+                            new ZipFile(f).withCloseable { zf ->
+                                zf.entries().each { e ->
+                                    if (!e.isDirectory()) {
+                                        entriesData[e.name] = zf.getInputStream(e).bytes
+                                    }
+                                }
+                            }
+                            new ZipOutputStream(Files.newOutputStream(tmp.toPath())).withCloseable { zos ->
+                                entriesData.each { name, bytes ->
+                                    def ze = new ZipEntry(name)
+                                    ze.setTime(fixedMillis)
+                                    zos.putNextEntry(ze)
+                                    zos.write(bytes)
+                                    zos.closeEntry()
+                                }
+                            }
+                            if (!tmp.renameTo(f)) {
+                                throw new RuntimeException("Failed to replace " + f)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

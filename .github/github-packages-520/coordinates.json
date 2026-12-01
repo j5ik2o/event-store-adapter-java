@@ -1,0 +1,91 @@
+{
+  "repository": "j5ik2o/event-store-adapter-java",
+  "owner": "j5ik2o",
+  "maven_url": "https://maven.pkg.github.com/j5ik2o/event-store-adapter-java",
+  "tag": "v5.2.0",
+  "tag_object_sha": "8301e7defacc2dfc95317c262ea046fe71f5ac84",
+  "commit_sha": "0ec46b15ba44b4dfb45b4261dfafd6af6d79efbc",
+  "group_id": "io.github.j5ik2o",
+  "version": "5.2.0",
+  "payload_manifest_sha256": "fe083ac6e98ed053a32225c0de10e625e1a453305c4919a7fe4cc659b6fa0c6d",
+  "coordinates": [
+    {
+      "group_id": "io.github.j5ik2o",
+      "artifact_id": "event-store-adapter-java-core",
+      "version": "5.2.0",
+      "package_name": "io.github.j5ik2o.event-store-adapter-java-core",
+      "files": {
+        "jar": "io/github/j5ik2o/event-store-adapter-java-core/5.2.0/event-store-adapter-java-core-5.2.0.jar",
+        "pom": "io/github/j5ik2o/event-store-adapter-java-core/5.2.0/event-store-adapter-java-core-5.2.0.pom",
+        "module": "io/github/j5ik2o/event-store-adapter-java-core/5.2.0/event-store-adapter-java-core-5.2.0.module",
+        "sources": "io/github/j5ik2o/event-store-adapter-java-core/5.2.0/event-store-adapter-java-core-5.2.0-sources.jar",
+        "javadoc": "io/github/j5ik2o/event-store-adapter-java-core/5.2.0/event-store-adapter-java-core-5.2.0-javadoc.jar"
+      }
+    },
+    {
+      "group_id": "io.github.j5ik2o",
+      "artifact_id": "event-store-adapter-java-dynamodb",
+      "version": "5.2.0",
+      "package_name": "io.github.j5ik2o.event-store-adapter-java-dynamodb",
+      "files": {
+        "jar": "io/github/j5ik2o/event-store-adapter-java-dynamodb/5.2.0/event-store-adapter-java-dynamodb-5.2.0.jar",
+        "pom": "io/github/j5ik2o/event-store-adapter-java-dynamodb/5.2.0/event-store-adapter-java-dynamodb-5.2.0.pom",
+        "module": "io/github/j5ik2o/event-store-adapter-java-dynamodb/5.2.0/event-store-adapter-java-dynamodb-5.2.0.module",
+        "sources": "io/github/j5ik2o/event-store-adapter-java-dynamodb/5.2.0/event-store-adapter-java-dynamodb-5.2.0-sources.jar",
+        "javadoc": "io/github/j5ik2o/event-store-adapter-java-dynamodb/5.2.0/event-store-adapter-java-dynamodb-5.2.0-javadoc.jar"
+      }
+    },
+    {
+      "group_id": "io.github.j5ik2o",
+      "artifact_id": "event-store-adapter-java-spanner",
+      "version": "5.2.0",
+      "package_name": "io.github.j5ik2o.event-store-adapter-java-spanner",
+      "files": {
+        "jar": "io/github/j5ik2o/event-store-adapter-java-spanner/5.2.0/event-store-adapter-java-spanner-5.2.0.jar",
+        "pom": "io/github/j5ik2o/event-store-adapter-java-spanner/5.2.0/event-store-adapter-java-spanner-5.2.0.pom",
+        "module": "io/github/j5ik2o/event-store-adapter-java-spanner/5.2.0/event-store-adapter-java-spanner-5.2.0.module",
+        "sources": "io/github/j5ik2o/event-store-adapter-java-spanner/5.2.0/event-store-adapter-java-spanner-5.2.0-sources.jar",
+        "javadoc": "io/github/j5ik2o/event-store-adapter-java-spanner/5.2.0/event-store-adapter-java-spanner-5.2.0-javadoc.jar"
+      }
+    },
+    {
+      "group_id": "io.github.j5ik2o",
+      "artifact_id": "event-store-adapter-java-bigtable",
+      "version": "5.2.0",
+      "package_name": "io.github.j5ik2o.event-store-adapter-java-bigtable",
+      "files": {
+        "jar": "io/github/j5ik2o/event-store-adapter-java-bigtable/5.2.0/event-store-adapter-java-bigtable-5.2.0.jar",
+        "pom": "io/github/j5ik2o/event-store-adapter-java-bigtable/5.2.0/event-store-adapter-java-bigtable-5.2.0.pom",
+        "module": "io/github/j5ik2o/event-store-adapter-java-bigtable/5.2.0/event-store-adapter-java-bigtable-5.2.0.module",
+        "sources": "io/github/j5ik2o/event-store-adapter-java-bigtable/5.2.0/event-store-adapter-java-bigtable-5.2.0-sources.jar",
+        "javadoc": "io/github/j5ik2o/event-store-adapter-java-bigtable/5.2.0/event-store-adapter-java-bigtable-5.2.0-javadoc.jar"
+      }
+    },
+    {
+      "group_id": "io.github.j5ik2o",
+      "artifact_id": "event-store-adapter-java-sqlite",
+      "version": "5.2.0",
+      "package_name": "io.github.j5ik2o.event-store-adapter-java-sqlite",
+      "files": {
+        "jar": "io/github/j5ik2o/event-store-adapter-java-sqlite/5.2.0/event-store-adapter-java-sqlite-5.2.0.jar",
+        "pom": "io/github/j5ik2o/event-store-adapter-java-sqlite/5.2.0/event-store-adapter-java-sqlite-5.2.0.pom",
+        "module": "io/github/j5ik2o/event-store-adapter-java-sqlite/5.2.0/event-store-adapter-java-sqlite-5.2.0.module",
+        "sources": "io/github/j5ik2o/event-store-adapter-java-sqlite/5.2.0/event-store-adapter-java-sqlite-5.2.0-sources.jar",
+        "javadoc": "io/github/j5ik2o/event-store-adapter-java-sqlite/5.2.0/event-store-adapter-java-sqlite-5.2.0-javadoc.jar"
+      }
+    },
+    {
+      "group_id": "io.github.j5ik2o",
+      "artifact_id": "event-store-adapter-java",
+      "version": "5.2.0",
+      "package_name": "io.github.j5ik2o.event-store-adapter-java",
+      "files": {
+        "jar": "io/github/j5ik2o/event-store-adapter-java/5.2.0/event-store-adapter-java-5.2.0.jar",
+        "pom": "io/github/j5ik2o/event-store-adapter-java/5.2.0/event-store-adapter-java-5.2.0.pom",
+        "module": "io/github/j5ik2o/event-store-adapter-java/5.2.0/event-store-adapter-java-5.2.0.module",
+        "sources": "io/github/j5ik2o/event-store-adapter-java/5.2.0/event-store-adapter-java-5.2.0-sources.jar",
+        "javadoc": "io/github/j5ik2o/event-store-adapter-java/5.2.0/event-store-adapter-java-5.2.0-javadoc.jar"
+      }
+    }
+  ]
+}
