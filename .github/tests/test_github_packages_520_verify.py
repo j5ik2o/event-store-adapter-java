@@ -61,17 +61,24 @@ def build_payload(base_dir: Path, transform=None):
 
 
 class FakePackageServer:
-    """In-process HTTP server serving Maven paths for the offline fetch tests."""
+    """In-process HTTP server serving Maven paths, or redirecting every GET elsewhere."""
 
-    def __init__(self, files: dict[str, bytes], status: int = 200) -> None:
+    def __init__(self, files: dict[str, bytes], status: int = 200, redirect_to: str | None = None) -> None:
         self.files = files
         self.status = status
+        self.redirect_to = redirect_to
         self.seen_authorization: list[str] = []
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
                 outer.seen_authorization.append(self.headers.get("Authorization", ""))
+                if outer.redirect_to is not None:
+                    self.send_response(302)
+                    self.send_header("Location", f"{outer.redirect_to}{self.path}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 rel = self.path.lstrip("/")
                 if outer.status != 200:
                     self.send_response(outer.status)
@@ -122,6 +129,16 @@ class FetchVerifyTest(unittest.TestCase):
             self.assertEqual(verify.sha256_file(dest / rel), digest)
         self.assertTrue(srv.seen_authorization)
         self.assertTrue(all(value == f"Bearer {self.token}" for value in srv.seen_authorization))
+
+    def test_cross_origin_redirect_drops_bearer_token(self):
+        _, _, _, files = build_payload(self.tmpdir)
+        rel = sorted(files)[0]
+        with FakePackageServer(files) as target:
+            with FakePackageServer(files, redirect_to=target.base_url) as origin:
+                data = verify.fetch_bytes(f"{origin.base_url}/{rel}", self.token)
+        self.assertEqual(data, files[rel])
+        self.assertEqual(origin.seen_authorization, [f"Bearer {self.token}"])
+        self.assertEqual(target.seen_authorization, [""])
 
     def test_hash_mismatch_fails_immediately(self):
         coords, _, manifest, files = build_payload(self.tmpdir)

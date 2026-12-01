@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -79,6 +80,36 @@ def verify_pom(pom_bytes: bytes, expected: dict) -> None:
             raise VerifyError(f"POM {key} mismatch: expected {expected[key]!r}, got {fields.get(key)!r}")
 
 
+def _origin(url: str) -> tuple[str, str, int]:
+    """URL の scheme・hostname・port を、既定ポートを補って返す。"""
+    parts = urllib.parse.urlsplit(url)
+    scheme = parts.scheme.lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    return scheme, (parts.hostname or "").lower(), port
+
+
+def _drop_header(request: urllib.request.Request, name: str) -> None:
+    """ヘッダを、大小の綴り違いも含めて Request から取り除く。"""
+    for store in (request.headers, request.unredirected_hdrs):
+        for key in [key for key in store if key.lower() == name.lower()]:
+            del store[key]
+
+
+class _OriginScopedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """リダイレクト先が別オリジンのとき、Authorization を落として追う。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new_request = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_request is not None and _origin(req.full_url) != _origin(newurl):
+            _drop_header(new_request, "Authorization")
+        return new_request
+
+
 def fetch_bytes(url: str, token: str) -> bytes:
     request = urllib.request.Request(
         url,
@@ -88,8 +119,9 @@ def fetch_bytes(url: str, token: str) -> bytes:
             "User-Agent": "event-store-adapter-java-verify-520",
         },
     )
+    opener = urllib.request.build_opener(_OriginScopedRedirectHandler())
     try:
-        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
+        with opener.open(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
             status = response.status
             body = response.read()
     except urllib.error.HTTPError as exc:
