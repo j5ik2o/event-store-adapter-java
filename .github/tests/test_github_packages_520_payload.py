@@ -2,6 +2,7 @@
 
 import gzip
 import shutil
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -15,7 +16,16 @@ from github_packages_520_test_support import (
     build_synthetic_fixture,
     helper,
 )
-from release_test_support import GITHUB, job, run_blocks
+from release_test_support import job, run_blocks
+
+
+def _git(repo_root: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo_root), "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
 
 
 class WorkflowAndManifestTest(unittest.TestCase):
@@ -64,43 +74,74 @@ class WorkflowAndManifestTest(unittest.TestCase):
             self.assertNotIn("${{", block)
 
     def test_verify_tag_against_real_repo_and_rejects_tampering(self):
-        coords = helper.load_coordinates(COORDS_PATH)
-        repo_root = GITHUB.parent
-        rest_ref = {
-            "ref": "refs/tags/v5.2.0",
-            "object": {"type": "tag", "sha": coords["tag_object_sha"]},
-        }
-        rest_obj = {
-            "sha": coords["tag_object_sha"],
-            "tag": "v5.2.0",
-            "object": {"type": "commit", "sha": coords["commit_sha"]},
-        }
-        result = helper.verify_tag(
-            coords=coords,
-            repository=coords["repository"],
-            git_dir=repo_root,
-            rest_tag_ref=rest_ref,
-            rest_tag_object=rest_obj,
-        )
-        self.assertEqual(result["commit_sha"], coords["commit_sha"])
+        base_coords = helper.load_coordinates(COORDS_PATH)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo_root = Path(tmpdir)
+            _git(repo_root, "init", "-q")
+            _git(repo_root, "config", "user.name", "Test User")
+            _git(repo_root, "config", "user.email", "test@example.com")
+            _git(repo_root, "commit", "--allow-empty", "--no-verify", "-q", "-m", "release v5.2.0")
+            commit_sha = _git(repo_root, "rev-parse", "HEAD")
+            _git(repo_root, "tag", "-a", "v5.2.0", "-m", "v5.2.0")
+            tag_object_sha = _git(repo_root, "rev-parse", "refs/tags/v5.2.0")
 
-        with self.assertRaises(helper.MirrorError):
-            helper.verify_tag(coords=coords, repository="other/repo", git_dir=repo_root)
-        with self.assertRaises(helper.MirrorError):
-            helper.verify_tag(
-                coords=coords,
-                repository=coords["repository"],
-                tag_type="commit",
-                tag_object_sha=coords["tag_object_sha"],
-                commit_sha=coords["commit_sha"],
-            )
-        with self.assertRaises(helper.MirrorError):
-            helper.verify_tag(
+            coords = {**base_coords, "tag_object_sha": tag_object_sha, "commit_sha": commit_sha}
+            rest_ref = {
+                "ref": "refs/tags/v5.2.0",
+                "object": {"type": "tag", "sha": tag_object_sha},
+            }
+            rest_obj = {
+                "sha": tag_object_sha,
+                "tag": "v5.2.0",
+                "object": {"type": "commit", "sha": commit_sha},
+            }
+            result = helper.verify_tag(
                 coords=coords,
                 repository=coords["repository"],
                 git_dir=repo_root,
-                rest_tag_object={**rest_obj, "object": {"type": "commit", "sha": "0" * 40}},
+                rest_tag_ref=rest_ref,
+                rest_tag_object=rest_obj,
             )
+            self.assertEqual(result["tag_object_sha"], tag_object_sha)
+            self.assertEqual(result["commit_sha"], commit_sha)
+
+            with self.assertRaises(helper.MirrorError):
+                helper.verify_tag(coords=coords, repository="other/repo", git_dir=repo_root)
+            with self.assertRaises(helper.MirrorError):
+                helper.verify_tag(
+                    coords={**coords, "tag_object_sha": "0" * 40},
+                    repository=coords["repository"],
+                    git_dir=repo_root,
+                )
+            with self.assertRaises(helper.MirrorError):
+                helper.verify_tag(
+                    coords={**coords, "commit_sha": "0" * 40},
+                    repository=coords["repository"],
+                    git_dir=repo_root,
+                )
+            with self.assertRaises(helper.MirrorError):
+                helper.verify_tag(
+                    coords=coords,
+                    repository=coords["repository"],
+                    git_dir=repo_root,
+                    rest_tag_ref={**rest_ref, "object": {"type": "tag", "sha": "0" * 40}},
+                )
+            with self.assertRaises(helper.MirrorError):
+                helper.verify_tag(
+                    coords=coords,
+                    repository=coords["repository"],
+                    git_dir=repo_root,
+                    rest_tag_object={**rest_obj, "object": {"type": "commit", "sha": "0" * 40}},
+                )
+
+            _git(repo_root, "tag", "-f", "v5.2.0", commit_sha)
+            with self.assertRaises(helper.MirrorError) as ctx:
+                helper.verify_tag(
+                    coords={**coords, "tag_object_sha": commit_sha},
+                    repository=coords["repository"],
+                    git_dir=repo_root,
+                )
+            self.assertIn("annotated tag", str(ctx.exception))
 
 
 class PackagingAndVerificationTest(unittest.TestCase):
