@@ -1,0 +1,195 @@
+name: Publish v5.2.0 to GitHub Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Execution mode (preflight-only verifies build and absence; publish also uploads once)
+        required: true
+        default: preflight-only
+        type: choice
+        options:
+          - preflight-only
+          - publish
+
+permissions: {}
+
+concurrency:
+  group: publish-github-packages-520-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify v5.2.0 payload
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      archive_sha256: ${{ steps.package.outputs.archive_sha256 }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+
+      - name: Verify repository and fixed v5.2.0 tag
+        id: verify_tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${TARGET_REPOSITORY}/git/ref/tags/v5.2.0" > "${RUNNER_TEMP}/rest-tag-ref.json"
+          TAG_OBJECT_SHA=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["object"]["sha"])' "${RUNNER_TEMP}/rest-tag-ref.json")
+          gh api "repos/${TARGET_REPOSITORY}/git/tags/${TAG_OBJECT_SHA}" > "${RUNNER_TEMP}/rest-tag-object.json"
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/github_packages_520.py" verify-tag \
+            --coordinates "${GITHUB_WORKSPACE}/.github/github-packages-520/coordinates.json" \
+            --repository "$TARGET_REPOSITORY" \
+            --git-dir "$GITHUB_WORKSPACE" \
+            --rest-tag-ref-json "${RUNNER_TEMP}/rest-tag-ref.json" \
+            --rest-tag-object-json "${RUNNER_TEMP}/rest-tag-object.json"
+
+      - name: Set up Java 11
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "11"
+
+      - name: Set up Gradle runtime
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+
+      - name: Build v5.2.0 from fixed commit in isolated directory
+        id: gradle_build
+        env:
+          TZ: UTC
+          LC_ALL: C.UTF-8
+        run: |
+          set -euo pipefail
+          COMMIT_SHA=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["commit_sha"])' "${GITHUB_WORKSPACE}/.github/github-packages-520/coordinates.json")
+          SRC_DIR="${RUNNER_TEMP}/v520-src"
+          M2_DIR="${RUNNER_TEMP}/v520-m2"
+          mkdir -p "$SRC_DIR" "$M2_DIR"
+          git -C "$GITHUB_WORKSPACE" archive "$COMMIT_SHA" | tar -x -C "$SRC_DIR"
+          cd "$SRC_DIR"
+          ./gradlew --no-daemon \
+            --init-script "${GITHUB_WORKSPACE}/.github/github-packages-520/reproducible-unsigned.init.gradle" \
+            -Duser.timezone=UTC -Duser.language=en -Duser.country=US \
+            publishToMavenLocal "-Dmaven.repo.local=${M2_DIR}"
+
+      - name: Verify payload hashes and pack archive
+        id: package
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP}/payload-out"
+          mkdir -p "$OUT_DIR"
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/github_packages_520.py" package-payload \
+            --coordinates "${GITHUB_WORKSPACE}/.github/github-packages-520/coordinates.json" \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256" \
+            --repository-dir "${RUNNER_TEMP}/v520-m2" \
+            --output-archive "${OUT_DIR}/event-store-adapter-java-5.2.0.tar.gz" \
+            --output-digest "${OUT_DIR}/event-store-adapter-java-5.2.0.tar.gz.sha256" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Upload verified payload archive and digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: github-packages-520-payload
+          path: ${{ runner.temp }}/payload-out
+          retention-days: 7
+          if-no-files-found: error
+
+  preflight:
+    name: Preflight GitHub Packages absence
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+
+      - name: Verify all v5.2.0 coordinates are absent on GitHub Packages
+        id: check_packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/github_packages_520.py" preflight \
+            --coordinates "${GITHUB_WORKSPACE}/.github/github-packages-520/coordinates.json" \
+            --repository "$TARGET_REPOSITORY"
+
+  publish:
+    name: Publish verified payload to GitHub Packages
+    needs: [build, preflight]
+    if: inputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+
+      - name: Set up Java for Maven deploy
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Download verified payload archive
+        uses: actions/download-artifact@v8
+        with:
+          name: github-packages-520-payload
+          path: ${{ runner.temp }}/payload-in
+
+      - name: Verify archive digest and deploy once in dependency order
+        id: deploy
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+          EXPECTED_ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/github_packages_520.py" publish \
+            --coordinates "${GITHUB_WORKSPACE}/.github/github-packages-520/coordinates.json" \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256" \
+            --repository "$TARGET_REPOSITORY" \
+            --archive "${RUNNER_TEMP}/payload-in/event-store-adapter-java-5.2.0.tar.gz" \
+            --digest "${RUNNER_TEMP}/payload-in/event-store-adapter-java-5.2.0.tar.gz.sha256" \
+            --expected-archive-sha256 "$EXPECTED_ARCHIVE_SHA256" \
+            --work-dir "${RUNNER_TEMP}/publish-work"
