@@ -70,6 +70,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          set -o pipefail
           ./gradlew --no-daemon -q properties --property version \
             | python3 "${GITHUB_WORKSPACE}"/.github/central-portal.py check-version --tag "$RELEASE_TAG"
       # 秘密の値は、それを使う手順の env だけに置く（SIGNING_* は bundle、SONATYPE_* は precheck・upload・deployment）。
@@ -159,6 +160,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
           SERVER_URL: ${{ github.server_url }}
         run: |
+          set -o pipefail
           # リリースの一覧は1回で読む。読めなければ止める（照会の失敗を「リリースなし」と見ない。#870）。
           # 下書きとプレリリースは、あるものとして数えるが、公開を確かめた版（ノートの基点）には数えない（#871）
           RELEASES=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[] | [.tag_name, (if .draft or .prerelease then "true" else "false" end)] | @tsv')
@@ -195,6 +197,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          set -o pipefail
           # 一覧を読み直し、下書きでもプレリリースでもない最大の正式版（vX.Y.Z）のリリースを Latest にする（GitHub は
           # 下書きとプレリリースを Latest にしない）。今のタグも候補に入れる（作った直後の一覧に、まだ出ないことがある）が、
           # 一覧で下書きかプレリリースと分かれば入れない（#871 の Devin の指摘）。どの版の実行がどの順で動いても、最後に
