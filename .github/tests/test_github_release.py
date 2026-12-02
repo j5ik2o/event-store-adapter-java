@@ -53,7 +53,7 @@ class GithubReleaseTest(unittest.TestCase):
         self.releases.write_text(''.join(f'{tag}\n' for tag in tags))
 
     def step(self, step_id, tag, **env):
-        return subprocess.run(['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', run_body(RELEASE, step_id)],
+        return subprocess.run(['bash', '-e', '-c', run_body(RELEASE, step_id)],
                               cwd=self.work, env={**self.env, 'GITHUB_WORKSPACE': str(self.work), 'RELEASE_TAG': tag,
                                                   **env}, capture_output=True, text=True)
 

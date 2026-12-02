@@ -85,6 +85,8 @@ Rules that keep the checks working:
 
 To stop releases, merge a pull request that sets `PUSH_RELEASE_TAG` to `'false'` in `bump-version.yml`. While it is `'false'`, the tag job writes the tag it would push to the job summary and stops. A version pull request merged during that time leaves its version on `main` without a tag: set `version` back to the previous SNAPSHOT version with a pull request, then run Bump-Version again with `version` set to the version you want.
 
+A re-run uses the workflow files of the commit it ran on, not those of `main`. While releases are stopped, do not re-run a tag job (`Tag the merged version`) that ran before the stop: its `bump-version.yml` still has `PUSH_RELEASE_TAG: 'true'`, so it pushes the tag. The same holds for a Release run of a tag pushed before the stop. Re-run them only after releases are started again.
+
 ### When a release stops
 
 Most stops are recovered by re-running the failed jobs of the run (Re-run failed jobs). Each re-run checks Maven Central and the earlier attempts again before it uploads, so it never uploads a version twice.

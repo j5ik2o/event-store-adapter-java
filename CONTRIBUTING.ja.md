@@ -87,6 +87,8 @@ python3 -m unittest discover -s .github/tests -v
 
 リリースを止めるときは、`bump-version.yml` の `PUSH_RELEASE_TAG` を `'false'` にする pull request をマージします。`'false'` の間、タグのジョブは、打つはずのタグを job summary に書いて終わります。その間にマージした版上げの pull request の版は、タグが付かないまま `main` に残ります。pull request で `version` を前の SNAPSHOT 版に戻し、出したい版を `version` に指定して Bump-Version をやり直してください。
 
+再実行は、`main` ではなく、その run のコミットのワークフローのファイルで動きます。リリースを止めている間は、止める前に動いたタグのジョブ（`Tag the merged version`）を再実行しないでください。その `bump-version.yml` は `PUSH_RELEASE_TAG: 'true'` のままなので、タグを push します。止める前に push したタグの Release の run も同じです。再実行するのは、リリースを再開してからにします。
+
 ### リリースが途中で止まったとき
 
 たいていは、その run の失敗したジョブを再実行すれば回復します（Re-run failed jobs）。再実行のたびに、アップロードの前に Maven Central と前の試みを確かめ直すので、同じ版を二度上げることはありません。
