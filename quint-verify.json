@@ -1,0 +1,32 @@
+{
+  "specs": [
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "java",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 180
+    },
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "javaReleasesOnly",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 180
+    },
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "javaR2b",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 180
+    },
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "javaR2bReleasesOnly",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 180
+    }
+  ]
+}
