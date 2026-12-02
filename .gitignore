@@ -44,3 +44,6 @@ gradle-app.setting
 
 # npm
 node_modules/
+
+# Quint / Apalache
+_apalache-out/
