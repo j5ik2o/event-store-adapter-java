@@ -119,7 +119,8 @@ class BigtableFixedUpperBoundRetentionTest {
   @Test
   void aRetiredTailLeavesTheOlderActiveRowProtected() throws IOException {
     BigtableEmulator.Tables t = seed();
-    try (BigtableRecordingProxy proxy = new BigtableRecordingProxy(EMULATOR.host(), EMULATOR.port());
+    try (BigtableRecordingProxy proxy =
+            new BigtableRecordingProxy(EMULATOR.host(), EMULATOR.port());
         BigtableDataClient data = BigtableEmulator.newDataClient("127.0.0.1", proxy.port(), null)) {
       List<List<Long>> newerCandidates = new ArrayList<>();
       List<RetentionFailure> newerFailures = new ArrayList<>();
@@ -226,7 +227,8 @@ class BigtableFixedUpperBoundRetentionTest {
         "BT11 read after A(h=2): events=%s currentSnapshot=%s%n", eventPayloads, currentSnapshot);
     assertAll(
         "BT-11 fixed at 2 and BT-12 physical cells",
-        () -> assertEquals(List.of(expectedVisible), visible, "physical active numbers at A's scan"),
+        () ->
+            assertEquals(List.of(expectedVisible), visible, "physical active numbers at A's scan"),
         () -> scanned.get(0).assertRows(currentHead, "active", tailState),
         () -> assertEquals(0, failures.size(), "A's retention failures"),
         () -> assertEquals(retiredTail ? 0 : 1, candidates.size(), "A's delete hook calls"),
