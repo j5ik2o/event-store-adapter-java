@@ -1,6 +1,7 @@
 #! /usr/bin/env python3
 # -*- coding: utf-8 -*-
 import sys
+
 import semver
 
 args = sys.argv
@@ -11,7 +12,7 @@ for s in sys.stdin:
     s = s.strip()
     if not s:
         continue
-    cur_ver = semver.Version.parse(s[1:] if s.startswith('v') else s)
+    cur_ver = semver.Version.parse(s[1:] if s.startswith("v") else s)
     if args[1] == "snapshot":
         next_ver = f"{cur_ver.bump_patch()}-SNAPSHOT"
     elif args[1] == "major":
