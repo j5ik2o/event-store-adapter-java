@@ -26,7 +26,7 @@ POSITIVE_CI=(javaR2b javaR2bReleasesOnly)
 NEGATIVE_CI=(stepRecordDropped:noDuplicatePublish unknownIgnored:noDuplicatePublish noneSkipsQuery:noDuplicatePublish
   noLatestTagCheck:publishedMonotonic cancelledLeftAlone:stopsAreRecoverable)
 TESTS=(javaPathsTest kotlinPathsTest scalaPathsTest javaR2aOnlyTest javaR2bPathsTest confirmBoundaryTest tagRecoveryTest legacyTimeoutTest)
-OCC_POSITIVE=(dynamodbOcc dynamodbOccHighContention dynamodbOccVerify)
+OCC_POSITIVE=(dynamodbOcc dynamodbOccHighContention dynamodbOccVerify dynamodbOccContentionVerify dynamodbOccRetryVerify)
 OCC_NEGATIVE=(
   noHeadOccCheck:seqNrMonotonicAndContiguous
   noJournalNotExists:noDuplicateOrOverwrite
@@ -34,7 +34,7 @@ OCC_NEGATIVE=(
   nonAtomicWrite:seqNrMonotonicAndContiguous
   replayFromHeadBug:replayConsistency
 )
-OCC_TESTS=(dynamodbOccPathsTest)
+OCC_TESTS=(dynamodbOccPathsTest dynamodbOccVerifyPathsTest)
 
 if [[ "$mode" == ci ]]; then
   samples=500

@@ -200,3 +200,115 @@ module dynamodbOccPathsTest {
               and commitLog.get(eventKey(1, 1)) != commitLog.get(eventKey(2, 1))
               and safety)
 }
+
+// Apalache 検証構成（AGGREGATES = Set(1), WRITERS = 1.to(2), MAX_SEQ = 3）向けの
+// 事前初期状態到達性・有界ステップ到達性テスト。
+module dynamodbOccVerifyPathsTest {
+  import dynamodb_occ(
+    AGGREGATES = Set(1),
+    WRITERS = 1.to(2),
+    MAX_SEQ = 3,
+    CHECK_HEAD_OCC = true,
+    CHECK_JOURNAL_NOT_EXISTS = true,
+    CHECK_SNAPSHOT_SEQ_MATCH = true,
+    ATOMIC_TX = true,
+    REPLAY_FROM_SNAP_PLUS_ONE = true
+  ).* from "./dynamodb_occ"
+
+  action loadNormal(w: int, a: int): bool =
+    readHeadFirst(w, a)
+      .then(readSnapshotSecond(w))
+      .then(readEventsSince(w))
+
+  // 1. initSeeded が init から正規遷移のみで到達可能な状態であることを確認
+  run seededStateReachableFromInitTest =
+    init
+      .then(loadNormal(1, 1))
+      .then(persistEventAndSnapshot(1))
+      .then(loadNormal(1, 1))
+      .then(loadNormal(2, 1))
+      .expect(journal == Map(eventKey(1, 1) -> 1)
+              and headSeq.get(1) == 1
+              and headLastEventId.get(1) == 1
+              and snapSeq.get(1) == 1
+              and snapBits.get(1) == prefixBits(1)
+              and writers.get(1).phase == ReadyToWrite
+              and writers.get(1).loadedSeqNr == 1
+              and writers.get(2).phase == ReadyToWrite
+              and writers.get(2).loadedSeqNr == 1
+              and nextEventId == 2
+              and commitLog == Map(eventKey(1, 1) -> 1)
+              and commitCount.get(1) == 1
+              and flags.hasEventAndSnapCommit
+              and flags.hasReplayedRead
+              and safety)
+
+  // 2. initAfterConflict が init から正規遷移のみで到達可能な状態であることを確認
+  run afterConflictStateReachableFromInitTest =
+    init
+      .then(loadNormal(1, 1))
+      .then(persistEventAndSnapshot(1))
+      .then(loadNormal(1, 1))
+      .then(loadNormal(2, 1))
+      .then(persistEvent(1))
+      .then(persistEvent(2))
+      .expect(journal == Map(eventKey(1, 1) -> 1, eventKey(1, 2) -> 2)
+              and headSeq.get(1) == 2
+              and headLastEventId.get(1) == 2
+              and snapSeq.get(1) == 1
+              and snapBits.get(1) == prefixBits(1)
+              and writers.get(1) == idleWriter
+              and writers.get(2).phase == Conflict
+              and writers.get(2).hadConflict
+              and writers.get(2).lastError == OptimisticLock
+              and nextEventId == 3
+              and commitLog == Map(eventKey(1, 1) -> 1, eventKey(1, 2) -> 2)
+              and commitCount.get(1) == 2
+              and flags.hasEventOnlyCommit
+              and flags.hasEventAndSnapCommit
+              and flags.hasReplayedRead
+              and flags.hasConflict
+              and safety)
+
+  // 3. dynamodbOccContentionVerify（max_steps=4）で競合書込みが 2 ステップで到達可能
+  run contentionConflictReachableIn2StepsTest =
+    initSeeded
+      .then(persistEvent(1))
+      .then(persistEvent(2))
+      .expect(headSeq.get(1) == 2
+              and writers.get(2).phase == Conflict
+              and writers.get(2).lastError == OptimisticLock
+              and wConflictObserved
+              and safety)
+
+  // 4. dynamodbOccContentionVerify（max_steps=4）で非空リプレイが 4 ステップで到達可能
+  run contentionNonEmptyReplayReachableIn4StepsTest =
+    initSeeded
+      .then(persistEvent(1))
+      .then(readHeadFirst(1, 1))
+      .then(readSnapshotSecond(1))
+      .then(readEventsSince(1))
+      .expect(headSeq.get(1) == 2
+              and writers.get(1).phase == ReadyToWrite
+              and writers.get(1).loadedSeqNr == 2
+              and writers.get(1).loadedBits == prefixBits(2)
+              and wReplayCompleted
+              and safety)
+
+  // 5. dynamodbOccRetryVerify（max_steps=4）で非空リプレイ（3 ステップ）と再試行成功（4 ステップ）が到達可能
+  run retrySuccessReachableIn4StepsTest =
+    initAfterConflict
+      .then(retryAfterConflict(2))
+      .then(readSnapshotSecond(2))
+      .then(readEventsSince(2))
+      .expect(writers.get(2).phase == ReadyToWrite
+              and writers.get(2).loadedSeqNr == 2
+              and writers.get(2).loadedBits == prefixBits(2)
+              and safety)
+      .then(persistEventAndSnapshot(2))
+      .expect(headSeq.get(1) == 3
+              and snapSeq.get(1) == 3
+              and writers.get(2).phase == Idle
+              and wConflictThenRetrySucceeded
+              and safety)
+}

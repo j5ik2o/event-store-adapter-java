@@ -92,7 +92,9 @@ Unlike dynamic-range specs that fail Apalache's constant-bound requirement (`Exp
 - **Model bounds**:
   - `dynamodbOcc`: `AGGREGATES = 1.to(2)`, `WRITERS = 1.to(3)`, `MAX_SEQ = 4`.
   - `dynamodbOccHighContention`: `AGGREGATES = Set(1)`, `WRITERS = 1.to(3)`, `MAX_SEQ = 5`.
-  - `dynamodbOccVerify`: `AGGREGATES = Set(1)`, `WRITERS = 1.to(2)`, `MAX_SEQ = 3` (registered in `quint-verify.json` for Apalache `quint verify --max-steps=5 --invariant=safety`).
+  - `dynamodbOccVerify`: `AGGREGATES = Set(1)`, `WRITERS = 1.to(2)`, `MAX_SEQ = 3`, using `init` + `stepCore` (protocol read/write/retry transitions without store-no-op invalid-input rejections, registered in `quint-verify.json` for Apalache `quint verify --max-steps=5 --invariant=safety` to cover initialization and first writes).
+  - `dynamodbOccContentionVerify`: Same constants, using reachable `initSeeded` (after `e1+s1` committed and both writers loaded `seq=1`) + `stepCore`, registered in `quint-verify.json` (`--max-steps=4 --invariant=safety`) to reach concurrent stale-writer conflicts (2 steps) and non-empty replay after a committed event (4 steps).
+  - `dynamodbOccRetryVerify`: Same constants, using reachable `initAfterConflict` (after `w1` committed `e2` and `w2` hit `OptimisticLock` into `Conflict`) + `stepCore`, registered in `quint-verify.json` (`--max-steps=4 --invariant=safety`) to reach non-empty replay (3 steps) and post-conflict retry commit success (`wConflictThenRetrySucceeded`, 4 steps).
   - Random exploration: `STEPS = 30`, `SEED = 7`, `500` samples in `run-quint.sh ci`, `3000` samples in `run-quint.sh full`.
 - **Assumptions**:
   - Single-item reads (`head`, `snapshot(skey=0)`) and `journal` queries use `ConsistentRead = true` (matches `DY-9`, `DY-10`, `DY-11`).
@@ -129,7 +131,9 @@ Unlike dynamic-range specs that fail Apalache's constant-bound requirement (`Exp
 
 `dynamodbOccPathsTest` exercises all actions and reaches all 8 witnesses (`wEventOnlyCommitted`, `wEventAndSnapCommitted`, `wConflictObserved`, `wConflictThenRetrySucceeded`, `wSnapAheadOfHeadObserved`, `wGapRejected`, `wInvalidInputRejected`, `wReplayCompleted`), including conformance scenarios `R-1`, `R-8` (`dynamodb-snapshot-ahead-of-head`), `W-6`, `W-8`, `W-9`, and `DY-19`.
 
+`dynamodbOccVerifyPathsTest` proves that `initSeeded` and `initAfterConflict` are exact reachable states from `init`, and verifies that concurrent conflict (2 steps), non-empty replay (4 steps), and post-conflict retry commit success (4 steps) are reachable within the `max_steps` bounds configured in `quint-verify.json`.
+
 ## Criterion 4: CI Integration
 
 - **Random simulation & path tests**: `.github/quint/run-quint.sh` executes `dynamodb_occ.qnt` and `dynamodb_occ_test.qnt` alongside `release_path.qnt` in both `ci` (500 samples, invoked by `.github/workflows/ci.yml`'s `Check the release model` job with a 5-minute timeout) and `full` (default 3000 samples).
-- **Apalache symbolic verification**: `quint-verify.json` registers `dynamodbOccVerify` (`--max-steps=5 --invariant=safety`, `timeout_sec: 300`), executed by `.github/workflows/quint-verify.yml`.
+- **Apalache symbolic verification**: `quint-verify.json` registers `dynamodbOccVerify` (`max_steps: 5`, `timeout_sec: 300`), `dynamodbOccContentionVerify` (`max_steps: 4`, `timeout_sec: 300`), and `dynamodbOccRetryVerify` (`max_steps: 4`, `timeout_sec: 300`), executed by `.github/workflows/quint-verify.yml`.

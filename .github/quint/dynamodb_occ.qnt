@@ -286,6 +286,74 @@ module dynamodb_occ {
     flags' = initFlags,
   }
 
+  // 到達可能な事前準備済み初期状態（init から e1+s1 確定後に全ライターが seq=1 を読了した状態）。
+  // Apalache の短い有界ステップ内で競合書込み・非空リプレイ・R-8 読取り・再試行成功へ到達させる。
+  // （init からの到達可能性は dynamodb_occ_test.qnt::seededStateReachableFromInitTest で検証）
+  action initSeeded: bool = {
+    val seq1Bits = prefixBits(1)
+    val readyAtSeq1: WriterState = {
+      phase: ReadyToWrite,
+      aid: 1,
+      observedHeadSeq: 1,
+      observedHasSnap: true,
+      observedSnapSeq: 1,
+      observedSnapBits: seq1Bits,
+      loadedSeqNr: 1,
+      loadedBits: seq1Bits,
+      hadConflict: false,
+      lastError: NoError,
+    }
+    all {
+      journal' = Map(eventKey(1, 1) -> 1),
+      headSeq' = AGGREGATES.mapBy(a => if (a == 1) 1 else 0),
+      headLastEventId' = AGGREGATES.mapBy(a => if (a == 1) 1 else 0),
+      snapSeq' = AGGREGATES.mapBy(a => if (a == 1) 1 else 0),
+      snapBits' = AGGREGATES.mapBy(a => if (a == 1) seq1Bits else emptyBits),
+      writers' = WRITERS.mapBy(_ => readyAtSeq1),
+      nextEventId' = 2,
+      commitLog' = Map(eventKey(1, 1) -> 1),
+      commitCount' = AGGREGATES.mapBy(a => if (a == 1) 1 else 0),
+      flags' = { ...initFlags, hasEventAndSnapCommit: true, hasReplayedRead: true },
+    }
+  }
+
+  // 到達可能な競合直後の初期状態（init から e1+s1 確定・両ライター seq=1 読了・w1 が e2 確定・
+  // w2 が OptimisticLock で Conflict 遷移した状態）。4 ステップで再読込み・非空リプレイ・再試行成功へ到達する。
+  // （init からの到達可能性は dynamodb_occ_test.qnt::afterConflictStateReachableFromInitTest で検証）
+  action initAfterConflict: bool = {
+    val seq1Bits = prefixBits(1)
+    val conflictedW2: WriterState = {
+      phase: Conflict,
+      aid: 1,
+      observedHeadSeq: 1,
+      observedHasSnap: true,
+      observedSnapSeq: 1,
+      observedSnapBits: seq1Bits,
+      loadedSeqNr: 1,
+      loadedBits: seq1Bits,
+      hadConflict: true,
+      lastError: OptimisticLock,
+    }
+    all {
+      journal' = Map(eventKey(1, 1) -> 1, eventKey(1, 2) -> 2),
+      headSeq' = AGGREGATES.mapBy(a => if (a == 1) 2 else 0),
+      headLastEventId' = AGGREGATES.mapBy(a => if (a == 1) 2 else 0),
+      snapSeq' = AGGREGATES.mapBy(a => if (a == 1) 1 else 0),
+      snapBits' = AGGREGATES.mapBy(a => if (a == 1) seq1Bits else emptyBits),
+      writers' = WRITERS.mapBy(w => if (w == 2) conflictedW2 else idleWriter),
+      nextEventId' = 3,
+      commitLog' = Map(eventKey(1, 1) -> 1, eventKey(1, 2) -> 2),
+      commitCount' = AGGREGATES.mapBy(a => if (a == 1) 2 else 0),
+      flags' = {
+        ...initFlags,
+        hasEventOnlyCommit: true,
+        hasEventAndSnapCommit: true,
+        hasReplayedRead: true,
+        hasConflict: true,
+      },
+    }
+  }
+
   // ---------------------------------------------------------------- アクション
 
   // 1a. getLatestSnapshotById（BatchGetItem 前半）：head を先に強整合読取り
@@ -575,8 +643,9 @@ module dynamodb_occ {
     },
   }
 
-  // ---------------------------------------------------------------- 非決定ステップ
-  action step: bool = any {
+  // Apalache 記号モデル検査向けコア遷移（プロトコル本体の読取り・書込み・競合リトライに絞り、
+  // 入力検証でストア無変化のまま拒否されるアクションを除外して遷移分岐と Z3 負荷を抑える）
+  action stepCore: bool = any {
     nondet w = WRITERS.oneOf()
     nondet a = AGGREGATES.oneOf()
     readHeadFirst(w, a),
@@ -597,6 +666,11 @@ module dynamodb_occ {
     retryAfterConflict(w),
     nondet w = WRITERS.oneOf()
     finishReadOnly(w),
+  }
+
+  // ---------------------------------------------------------------- 非決定ステップ
+  action step: bool = any {
+    stepCore,
     nondet w = WRITERS.oneOf()
     nondet a = AGGREGATES.oneOf()
     attemptGapWrite(w, a),
@@ -747,7 +821,7 @@ module dynamodbOccHighContention {
   ).*
 }
 
-// Apalache 記号モデル検査向け有界構成：1 集約・2 並列ライター・MAX_SEQ=3・全保護有効
+// Apalache 記号モデル検査向け有界構成（初期化・初回書込み）：1 集約・2 並列ライター・MAX_SEQ=3・全保護有効
 module dynamodbOccVerify {
   import dynamodb_occ(
     AGGREGATES = Set(1),
@@ -758,7 +832,49 @@ module dynamodbOccVerify {
     CHECK_SNAPSHOT_SEQ_MATCH = true,
     ATOMIC_TX = true,
     REPLAY_FROM_SNAP_PLUS_ONE = true
-  ).*
+  ) as occ
+
+  action init = occ::init
+  action step = occ::stepCore
+  val safety = occ::safety
+}
+
+// Apalache 記号モデル検査向け競合・リプレイ構成（到達可能な seq=1 読了済み状態から開始）：
+// 2 ステップで競合、4 ステップで非空リプレイへ到達
+module dynamodbOccContentionVerify {
+  import dynamodb_occ(
+    AGGREGATES = Set(1),
+    WRITERS = 1.to(2),
+    MAX_SEQ = 3,
+    CHECK_HEAD_OCC = true,
+    CHECK_JOURNAL_NOT_EXISTS = true,
+    CHECK_SNAPSHOT_SEQ_MATCH = true,
+    ATOMIC_TX = true,
+    REPLAY_FROM_SNAP_PLUS_ONE = true
+  ) as occ
+
+  action init = occ::initSeeded
+  action step = occ::stepCore
+  val safety = occ::safety
+}
+
+// Apalache 記号モデル検査向け競合後リトライ構成（到達可能な Conflict 直後状態から開始）：
+// 3 ステップで非空リプレイ、4 ステップで再試行コミット成功（wConflictThenRetrySucceeded）へ到達
+module dynamodbOccRetryVerify {
+  import dynamodb_occ(
+    AGGREGATES = Set(1),
+    WRITERS = 1.to(2),
+    MAX_SEQ = 3,
+    CHECK_HEAD_OCC = true,
+    CHECK_JOURNAL_NOT_EXISTS = true,
+    CHECK_SNAPSHOT_SEQ_MATCH = true,
+    ATOMIC_TX = true,
+    REPLAY_FROM_SNAP_PLUS_ONE = true
+  ) as occ
+
+  action init = occ::initAfterConflict
+  action step = occ::stepCore
+  val safety = occ::safety
 }
 
 // ---- 負の変異インスタンス（各保護を外すと期待不変条件が [violation] になることを証明）
