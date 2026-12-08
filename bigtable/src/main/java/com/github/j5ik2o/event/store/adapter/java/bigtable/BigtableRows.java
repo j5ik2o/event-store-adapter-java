@@ -120,6 +120,37 @@ final class BigtableRows {
         });
   }
 
+  /**
+   * Up to {@code limit} rows of [start, end), start closed and end open, in descending key order.
+   * {@code limit} must be positive.
+   */
+  static List<Row> readRangeReverse(
+      BigtableDataClient data,
+      String table,
+      ByteString start,
+      ByteString end,
+      Filter filter,
+      long limit) {
+    if (limit <= 0) {
+      throw new IllegalArgumentException("reverse range read limit must be positive: " + limit);
+    }
+    return call(
+        "read a row range in reverse",
+        () -> {
+          List<Row> rows = new ArrayList<>();
+          for (Row row :
+              data.readRows(
+                  Query.create(table)
+                      .range(start, end)
+                      .filter(filter)
+                      .reversed(true)
+                      .limit(limit))) {
+            rows.add(row);
+          }
+          return rows;
+        });
+  }
+
   /** The value of the first cell of the column, or null when the row has none. */
   @Nullable
   static ByteString value(Row row, String family, ByteString qualifier) {
