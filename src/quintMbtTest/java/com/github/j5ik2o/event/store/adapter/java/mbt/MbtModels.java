@@ -109,26 +109,39 @@ final class MbtModels {
 
   private static StoreSession openSqlite(String mode) throws IOException {
     Path dir = Files.createTempDirectory("quint-mbt-sqlite-");
-    Path dbFile = dir.resolve("events.db");
-    SqliteStorageConfig cfg = SqliteStorageConfig.builder().build();
-    SqliteStorage.initialize(dbFile, cfg);
-    SqliteStorage storage = SqliteStorage.open(dbFile, cfg);
-    if ("sync".equals(mode)) {
-      return session(SqliteEventStore.create(storage, storeConfig()), storage, null, dir);
-    }
-    if ("async".equals(mode)) {
+    SqliteStorage storage = null;
+    try {
+      Path dbFile = dir.resolve("events.db");
+      SqliteStorageConfig cfg = SqliteStorageConfig.builder().build();
+      SqliteStorage.initialize(dbFile, cfg);
+      storage = SqliteStorage.open(dbFile, cfg);
+      if ("sync".equals(mode)) {
+        return session(SqliteEventStore.create(storage, storeConfig()), storage, null, dir);
+      }
+      if ("async".equals(mode)) {
+        return session(
+            new AsyncToSyncStore(SqliteEventStore.createAsync(storage, storeConfig())),
+            storage,
+            null,
+            dir);
+      }
+      BlockingExecution exec = BlockingExecution.singleWorker(16);
       return session(
-          new AsyncToSyncStore(SqliteEventStore.createAsync(storage, storeConfig())),
+          new AsyncToSyncStore(SqliteEventStore.createOffloaded(storage, storeConfig(), exec)),
           storage,
-          null,
+          exec,
           dir);
+    } catch (RuntimeException | Error failure) {
+      if (storage != null) {
+        try {
+          storage.close();
+        } catch (RuntimeException | Error closeFailure) {
+          failure.addSuppressed(closeFailure);
+        }
+      }
+      deleteDirectoryQuietly(dir, failure);
+      throw failure;
     }
-    BlockingExecution exec = BlockingExecution.singleWorker(16);
-    return session(
-        new AsyncToSyncStore(SqliteEventStore.createOffloaded(storage, storeConfig(), exec)),
-        storage,
-        exec,
-        dir);
   }
 
   private static StoreBackend named(String name, SessionOpener opener) {
@@ -162,23 +175,68 @@ final class MbtModels {
 
       @Override
       public void close() throws IOException {
+        Throwable primary = null;
         if (execution != null) {
-          execution.close();
-          execution.drained().toCompletableFuture().join();
+          try {
+            execution.close();
+            execution.drained().toCompletableFuture().join();
+          } catch (RuntimeException | Error failure) {
+            primary = failure;
+          }
         }
         if (storage != null) {
-          storage.close();
-        }
-        if (tempDir != null) {
-          try (Stream<Path> walk = Files.walk(tempDir)) {
-            List<Path> paths = walk.sorted(Comparator.reverseOrder()).collect(Collectors.toList());
-            for (Path path : paths) {
-              Files.deleteIfExists(path);
+          try {
+            storage.close();
+          } catch (RuntimeException | Error failure) {
+            if (primary == null) {
+              primary = failure;
+            } else {
+              primary.addSuppressed(failure);
             }
           }
         }
+        if (tempDir != null) {
+          try {
+            deleteDirectory(tempDir);
+          } catch (IOException | RuntimeException | Error failure) {
+            if (primary == null) {
+              primary = failure;
+            } else {
+              primary.addSuppressed(failure);
+            }
+          }
+        }
+        if (primary instanceof IOException) {
+          throw (IOException) primary;
+        }
+        if (primary instanceof RuntimeException) {
+          throw (RuntimeException) primary;
+        }
+        if (primary instanceof Error) {
+          throw (Error) primary;
+        }
       }
     };
+  }
+
+  private static void deleteDirectory(Path dir) throws IOException {
+    if (!Files.exists(dir)) {
+      return;
+    }
+    try (Stream<Path> walk = Files.walk(dir)) {
+      List<Path> paths = walk.sorted(Comparator.reverseOrder()).collect(Collectors.toList());
+      for (Path path : paths) {
+        Files.deleteIfExists(path);
+      }
+    }
+  }
+
+  private static void deleteDirectoryQuietly(Path dir, Throwable primary) {
+    try {
+      deleteDirectory(dir);
+    } catch (IOException cleanupFailure) {
+      primary.addSuppressed(cleanupFailure);
+    }
   }
 
   static final class AsyncToSyncStore implements EventStore<MbtEvent, MbtAggregate> {

@@ -13,15 +13,19 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 final class QuintItfMbtTest {
-  static final ProfileConfig STANDARD = new ProfileConfig("dynamodbOccMbt", 7L, 30, 30);
+  static final ProfileConfig STANDARD =
+      new ProfileConfig("dynamodbOccMbt", new HashSet<>(Arrays.asList(1L, 2L)), 7L, 30, 30);
   static final ProfileConfig HIGH_CONTENTION =
-      new ProfileConfig("dynamodbOccMbtHighContention", 7L, 30, 30);
+      new ProfileConfig("dynamodbOccMbtHighContention", Collections.singleton(1L), 7L, 30, 30);
 
   private static GeneratedTraces standardGenerated;
   private static GeneratedTraces highContentionGenerated;
@@ -32,8 +36,8 @@ final class QuintItfMbtTest {
   static void generateTraces() throws IOException, InterruptedException {
     standardGenerated = QuintRunner.generate(STANDARD);
     highContentionGenerated = QuintRunner.generate(HIGH_CONTENTION);
-    standardTraces = parseAll(standardGenerated.files);
-    highContentionTraces = parseAll(highContentionGenerated.files);
+    standardTraces = parseAll(standardGenerated.files, STANDARD.aggregateIds);
+    highContentionTraces = parseAll(highContentionGenerated.files, HIGH_CONTENTION.aggregateIds);
   }
 
   @AfterAll
@@ -102,10 +106,11 @@ final class QuintItfMbtTest {
         s.mismatchSnapRejects);
   }
 
-  private static List<ItfTrace> parseAll(List<Path> files) throws IOException {
+  private static List<ItfTrace> parseAll(List<Path> files, Set<Long> expectedAggregates)
+      throws IOException {
     List<ItfTrace> traces = new ArrayList<>(files.size());
     for (Path file : files) {
-      traces.add(ItfParser.parse(file));
+      traces.add(ItfParser.parse(file, expectedAggregates));
     }
     return traces;
   }

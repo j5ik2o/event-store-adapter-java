@@ -38,7 +38,7 @@ final class QuintItfMbtNegativeControlTest {
     generated = QuintRunner.generate(QuintItfMbtTest.HIGH_CONTENTION);
     traces = new ArrayList<>(generated.files.size());
     for (Path file : generated.files) {
-      traces.add(ItfParser.parse(file));
+      traces.add(ItfParser.parse(file, QuintItfMbtTest.HIGH_CONTENTION.aggregateIds));
     }
   }
 

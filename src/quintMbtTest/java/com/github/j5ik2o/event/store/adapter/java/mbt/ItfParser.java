@@ -23,19 +23,23 @@ final class ItfParser {
 
   private ItfParser() {}
 
-  static ItfTrace parse(Path file) throws IOException {
+  static ItfTrace parse(Path file, Set<Long> expectedAggregates) throws IOException {
     JsonNode root = MAPPER.readTree(file.toFile());
-    String prefix = resolveStatePrefix(root, file.getFileName().toString());
-    JsonNode statesNode = requireField(root, "states", file.getFileName().toString());
+    return parseNode(root, file.getFileName().toString(), expectedAggregates);
+  }
+
+  static ItfTrace parseNode(JsonNode root, String fileName, Set<Long> expectedAggregates) {
+    String prefix = resolveStatePrefix(root, fileName);
+    JsonNode statesNode = requireField(root, "states", fileName);
     if (!statesNode.isArray() || statesNode.size() < 2) {
-      throw new IllegalArgumentException(
-          "ITF trace must have at least 2 states: " + file.getFileName());
+      throw new IllegalArgumentException("ITF trace must have at least 2 states: " + fileName);
     }
+    Set<Long> normalizedExpected = new TreeSet<>(expectedAggregates);
     List<ItfTrace.State> states = new ArrayList<>(statesNode.size());
     for (int i = 0; i < statesNode.size(); i++) {
-      states.add(parseState(statesNode.get(i), i, prefix, file.getFileName().toString()));
+      states.add(parseState(statesNode.get(i), i, prefix, fileName, normalizedExpected));
     }
-    return new ItfTrace(file.getFileName().toString(), prefix, states);
+    return new ItfTrace(fileName, prefix, states);
   }
 
   /**
@@ -75,7 +79,11 @@ final class ItfParser {
   }
 
   private static ItfTrace.State parseState(
-      JsonNode node, int expectedIndex, String prefix, String fileName) {
+      JsonNode node,
+      int expectedIndex,
+      String prefix,
+      String fileName,
+      Set<Long> expectedAggregates) {
     String ctx = fileName + " state[" + expectedIndex + "]";
     JsonNode actionNode = requireField(node, "mbt::actionTaken", ctx);
     if (!actionNode.isTextual() || actionNode.asText().trim().isEmpty()) {
@@ -88,6 +96,9 @@ final class ItfParser {
     Map<Long, Long> headSeq = parseLongMap(requireField(node, prefix + "headSeq", ctx), ctx);
     Map<Long, Long> snapSeq = parseLongMap(requireField(node, prefix + "snapSeq", ctx), ctx);
     Map<Long, Set<Long>> snapBits = parseBitsMap(requireField(node, prefix + "snapBits", ctx), ctx);
+    requireAggregateKeys(headSeq.keySet(), expectedAggregates, ctx + ".headSeq");
+    requireAggregateKeys(snapSeq.keySet(), expectedAggregates, ctx + ".snapSeq");
+    requireAggregateKeys(snapBits.keySet(), expectedAggregates, ctx + ".snapBits");
     Map<Long, ItfTrace.WriterSnapshot> writers =
         parseWriters(requireField(node, prefix + "writers", ctx), ctx);
 
@@ -100,6 +111,19 @@ final class ItfParser {
         snapSeq,
         snapBits,
         writers);
+  }
+
+  private static void requireAggregateKeys(
+      Set<Long> actualKeys, Set<Long> expectedAggregates, String ctx) {
+    if (!actualKeys.equals(expectedAggregates)) {
+      throw new IllegalArgumentException(
+          "Aggregate key mismatch at "
+              + ctx
+              + ": expected="
+              + expectedAggregates
+              + " actual="
+              + actualKeys);
+    }
   }
 
   private static Map<Long, ItfTrace.WriterSnapshot> parseWriters(JsonNode node, String ctx) {
@@ -158,7 +182,11 @@ final class ItfParser {
       if (!pair.isArray() || pair.size() != 2) {
         throw new IllegalArgumentException("Expected 2-element map entry at " + ctx);
       }
-      map.put(parseBigInt(pair.get(0), ctx), pair.get(1));
+      long key = parseBigInt(pair.get(0), ctx);
+      if (map.containsKey(key)) {
+        throw new IllegalArgumentException("Duplicate #map key " + key + " at " + ctx);
+      }
+      map.put(key, pair.get(1));
     }
     return map;
   }
