@@ -221,6 +221,7 @@ configure<SpotlessExtension> {
             "src/coreSqliteOnlyTest/java/**/*.java",
             "src/coreSpannerOnlyTest/java/**/*.java",
             "src/coreBigtableOnlyTest/java/**/*.java",
+            "src/quintMbtTest/java/**/*.java",
         )
     }
 }
@@ -377,6 +378,40 @@ val coreBigtableOnlyTest =
         classpath = coreBigtableOnlyTestSourceSet.runtimeClasspath
         useJUnitPlatform()
         outputs.upToDateWhen { false }
+        testLogging {
+            showStandardStreams = true
+            events = setOf(TestLogEvent.STARTED, TestLogEvent.SKIPPED, TestLogEvent.PASSED, TestLogEvent.FAILED)
+            exceptionFormat = TestExceptionFormat.FULL
+        }
+    }
+
+val quintMbtTestSourceSet =
+    sourceSets.create("quintMbtTest") {
+        java.srcDir("src/quintMbtTest/java")
+        resources.srcDir("src/quintMbtTest/resources")
+    }
+
+dependencies {
+    "quintMbtTestImplementation"(project(":core"))
+    "quintMbtTestImplementation"(project(":sqlite"))
+    "quintMbtTestImplementation"("org.junit.jupiter:junit-jupiter-api:5.14.4")
+    "quintMbtTestRuntimeOnly"("org.junit.jupiter:junit-jupiter-engine:5.14.4")
+    "quintMbtTestRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+}
+
+val quintMbtTest =
+    tasks.register<Test>("quintMbtTest") {
+        description =
+            "Replays Quint 0.32.0 ITF traces against local Memory and SQLite event store backends."
+        group = "verification"
+        javaLauncher.set(testJavaLauncher)
+        testClassesDirs = quintMbtTestSourceSet.output.classesDirs
+        classpath = quintMbtTestSourceSet.runtimeClasspath
+        useJUnitPlatform()
+        outputs.upToDateWhen { false }
+        listOf("quint.cmd", "quint.home").forEach { prop ->
+            System.getProperty(prop)?.let { systemProperty(prop, it) }
+        }
         testLogging {
             showStandardStreams = true
             events = setOf(TestLogEvent.STARTED, TestLogEvent.SKIPPED, TestLogEvent.PASSED, TestLogEvent.FAILED)
