@@ -53,6 +53,7 @@ public final class SpannerEmulator {
   private static SpannerEmulator shared;
 
   private final AtomicInteger prefixes = new AtomicInteger();
+  private final AtomicInteger databases = new AtomicInteger();
   private final GenericContainer<?> container;
   private final Spanner spanner;
   private final DatabaseClient client;
@@ -149,7 +150,45 @@ public final class SpannerEmulator {
 
   /** The client of a service from {@link #newService} for the shared database. */
   public static DatabaseClient client(Spanner service) {
-    return service.getDatabaseClient(DatabaseId.of(PROJECT, INSTANCE, DATABASE));
+    return client(service, DATABASE);
+  }
+
+  /** The client of a service from {@link #newService} for the named database. */
+  public static DatabaseClient client(Spanner service, String database) {
+    return service.getDatabaseClient(DatabaseId.of(PROJECT, INSTANCE, database));
+  }
+
+  /**
+   * Five tables created in their own emulator database, isolated from the shared database's single
+   * read-write transaction limit.
+   */
+  public final class IsolatedStore implements AutoCloseable {
+    private final String database;
+    private final String prefix;
+
+    private IsolatedStore(String database, String prefix) {
+      this.database = database;
+      this.prefix = prefix;
+    }
+
+    public String prefix() {
+      return prefix;
+    }
+
+    public DatabaseClient client(Spanner service) {
+      return SpannerEmulator.client(service, database);
+    }
+
+    @Override
+    public void close() {
+      within(
+          LIMIT,
+          "database drop " + database,
+          () -> {
+            spanner.getDatabaseAdminClient().dropDatabase(INSTANCE, database);
+            return null;
+          });
+    }
   }
 
   /** One row of the configuration table. A null value is written as SQL NULL. */
@@ -236,6 +275,43 @@ public final class SpannerEmulator {
    */
   public String createStore(Integer rowDeletionPolicyDays, ConfigRow configuration) {
     String prefix = "esa" + prefixes.incrementAndGet();
+    ddl(storeDdl(prefix, rowDeletionPolicyDays));
+    if (configuration != null) {
+      execute(configuration.insert(prefix));
+    }
+    return prefix;
+  }
+
+  /**
+   * Creates the five tables in a dedicated database on the emulator. Use when a test closes a
+   * client mid-transaction so its orphaned read-write transaction cannot abort work on the shared
+   * database.
+   */
+  public IsolatedStore createIsolatedStore(Integer rowDeletionPolicyDays, ConfigRow configuration) {
+    String database = "isolated-" + databases.incrementAndGet();
+    String prefix = "esa" + prefixes.incrementAndGet();
+    within(
+        LIMIT,
+        "isolated database creation " + database,
+        () ->
+            spanner
+                .getDatabaseAdminClient()
+                .createDatabase(
+                    INSTANCE, database, Arrays.asList(storeDdl(prefix, rowDeletionPolicyDays)))
+                .get());
+    if (configuration != null) {
+      DatabaseClient isolatedClient = client(spanner, database);
+      String dml = configuration.insert(prefix);
+      within(
+          LIMIT,
+          "DML " + dml,
+          () ->
+              isolatedClient.readWriteTransaction().run(tx -> tx.executeUpdate(Statement.of(dml))));
+    }
+    return new IsolatedStore(database, prefix);
+  }
+
+  private static String[] storeDdl(String prefix, Integer rowDeletionPolicyDays) {
     String policy =
         rowDeletionPolicyDays == null
             ? ""
@@ -243,42 +319,39 @@ public final class SpannerEmulator {
                 + rowDeletionPolicyDays
                 + " DAY))";
     String key = "hash_prefix BYTES(8) NOT NULL, aid STRING(1024) NOT NULL";
-    ddl(
-        "CREATE TABLE "
-            + prefix
-            + "_journal ("
-            + key
-            + ", seq_nr INT64 NOT NULL, occurred_at_ns INT64 NOT NULL, manifest STRING(MAX) NOT NULL,"
-            + " payload BYTES(MAX) NOT NULL) PRIMARY KEY (hash_prefix, aid, seq_nr)",
-        "CREATE TABLE "
-            + prefix
-            + "_head ("
-            + key
-            + ", type_name STRING(1024) NOT NULL, seq_nr INT64 NOT NULL, event_occurred_at_ns INT64"
-            + " NOT NULL, event_manifest STRING(MAX) NOT NULL, event_payload BYTES(MAX) NOT NULL)"
-            + " PRIMARY KEY (hash_prefix, aid)",
-        "CREATE TABLE "
-            + prefix
-            + "_snapshot_current ("
-            + key
-            + ", seq_nr INT64 NOT NULL, manifest STRING(MAX) NOT NULL, payload BYTES(MAX) NOT NULL)"
-            + " PRIMARY KEY (hash_prefix, aid)",
-        "CREATE TABLE "
-            + prefix
-            + "_snapshot_history ("
-            + key
-            + ", seq_nr INT64 NOT NULL, manifest STRING(MAX) NOT NULL, payload BYTES(MAX) NOT NULL,"
-            + " expired_at TIMESTAMP) PRIMARY KEY (hash_prefix, aid, seq_nr)"
-            + policy,
-        "CREATE TABLE "
-            + prefix
-            + "_config (singleton INT64 NOT NULL, store_id STRING(36) NOT NULL, layout_version INT64"
-            + " NOT NULL, keep_snapshot_count INT64, retention_mode STRING(8) NOT NULL,"
-            + " ttl_grace_days INT64, change_feed_enabled BOOL NOT NULL) PRIMARY KEY (singleton)");
-    if (configuration != null) {
-      execute(configuration.insert(prefix));
-    }
-    return prefix;
+    return new String[] {
+      "CREATE TABLE "
+          + prefix
+          + "_journal ("
+          + key
+          + ", seq_nr INT64 NOT NULL, occurred_at_ns INT64 NOT NULL, manifest STRING(MAX) NOT NULL,"
+          + " payload BYTES(MAX) NOT NULL) PRIMARY KEY (hash_prefix, aid, seq_nr)",
+      "CREATE TABLE "
+          + prefix
+          + "_head ("
+          + key
+          + ", type_name STRING(1024) NOT NULL, seq_nr INT64 NOT NULL, event_occurred_at_ns INT64"
+          + " NOT NULL, event_manifest STRING(MAX) NOT NULL, event_payload BYTES(MAX) NOT NULL)"
+          + " PRIMARY KEY (hash_prefix, aid)",
+      "CREATE TABLE "
+          + prefix
+          + "_snapshot_current ("
+          + key
+          + ", seq_nr INT64 NOT NULL, manifest STRING(MAX) NOT NULL, payload BYTES(MAX) NOT NULL)"
+          + " PRIMARY KEY (hash_prefix, aid)",
+      "CREATE TABLE "
+          + prefix
+          + "_snapshot_history ("
+          + key
+          + ", seq_nr INT64 NOT NULL, manifest STRING(MAX) NOT NULL, payload BYTES(MAX) NOT NULL,"
+          + " expired_at TIMESTAMP) PRIMARY KEY (hash_prefix, aid, seq_nr)"
+          + policy,
+      "CREATE TABLE "
+          + prefix
+          + "_config (singleton INT64 NOT NULL, store_id STRING(36) NOT NULL, layout_version INT64"
+          + " NOT NULL, keep_snapshot_count INT64, retention_mode STRING(8) NOT NULL,"
+          + " ttl_grace_days INT64, change_feed_enabled BOOL NOT NULL) PRIMARY KEY (singleton)"
+    };
   }
 
   /** Runs DDL against the shared database and waits for it to finish. */
