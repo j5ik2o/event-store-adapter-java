@@ -1278,9 +1278,12 @@ class BigtableOffloadedEventStoreTest {
       clients.data.close();
       gate.release();
 
-      // #829: the closed SDK client fails with its own RejectedExecutionException, not STORAGE.
-      assertInstanceOf(RejectedExecutionException.class, failureOf(active));
-      assertInstanceOf(RejectedExecutionException.class, failureOf(queued));
+      Throwable activeFailure = failureOf(active);
+      assertInstanceOf(StorageException.class, activeFailure);
+      assertInstanceOf(RejectedExecutionException.class, activeFailure.getCause());
+      Throwable queuedFailure = failureOf(queued);
+      assertInstanceOf(StorageException.class, queuedFailure);
+      assertInstanceOf(RejectedExecutionException.class, queuedFailure.getCause());
       assertEquals(
           List.of(), seqNrs(get(healthy.getEventsByIdSinceSeqNr(AID, 0))), "the worker moved on");
       execution.close();

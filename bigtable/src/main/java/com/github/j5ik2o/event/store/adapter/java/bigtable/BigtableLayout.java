@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.regex.Pattern;
 
 /**
@@ -190,7 +191,7 @@ final class BigtableLayout {
       table = admin.getTable(tableId);
     } catch (NotFoundException failure) {
       throw new ConfigurationException("the table does not exist: " + tableId, failure);
-    } catch (ApiException failure) {
+    } catch (ApiException | RejectedExecutionException failure) {
       throw new StorageException("failed to read the table: " + tableId, failure);
     }
     Map<String, ColumnFamily> present = new HashMap<>();
