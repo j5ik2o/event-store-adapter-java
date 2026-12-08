@@ -46,8 +46,7 @@ final class SpannerTransactions {
       if (lastAbort != null) retriesStarted++;
       boolean committed = false;
       T result;
-      try (TransactionManager manager =
-          storage.client.transactionManager(Options.isolationLevel(IsolationLevel.SERIALIZABLE))) {
+      try (TransactionManager manager = openTransactionManager(storage, failureMessage)) {
         TransactionContext transaction = manager.begin();
         result = body.run(transaction);
         if (hookId != null) {
@@ -77,6 +76,15 @@ final class SpannerTransactions {
         }
       }
       return result;
+    }
+  }
+
+  private static TransactionManager openTransactionManager(
+      SpannerStorage storage, String failureMessage) {
+    try {
+      return storage.client.transactionManager(Options.isolationLevel(IsolationLevel.SERIALIZABLE));
+    } catch (IllegalStateException failure) {
+      throw new StorageException(failureMessage, failure);
     }
   }
 }

@@ -26,6 +26,7 @@ import com.github.j5ik2o.event.store.adapter.java.core.BlockingExecution;
 import com.github.j5ik2o.event.store.adapter.java.core.ConcurrentAdmission;
 import com.github.j5ik2o.event.store.adapter.java.core.ConfigurationException;
 import com.github.j5ik2o.event.store.adapter.java.core.ContractViolationException;
+import com.github.j5ik2o.event.store.adapter.java.core.ErrorCategory;
 import com.github.j5ik2o.event.store.adapter.java.core.EventEnvelope;
 import com.github.j5ik2o.event.store.adapter.java.core.EventStore;
 import com.github.j5ik2o.event.store.adapter.java.core.EventStoreConfig;
@@ -1107,8 +1108,13 @@ class SpannerOffloadedEventStoreTest {
       service.close();
       gate.release();
 
-      assertInstanceOf(IllegalStateException.class, failureOf(accepted));
-      assertInstanceOf(IllegalStateException.class, failureOf(queued));
+      StorageException acceptedFailure =
+          assertInstanceOf(StorageException.class, failureOf(accepted));
+      assertEquals(ErrorCategory.STORAGE, acceptedFailure.category());
+      assertInstanceOf(IllegalStateException.class, acceptedFailure.getCause());
+      StorageException queuedFailure = assertInstanceOf(StorageException.class, failureOf(queued));
+      assertEquals(ErrorCategory.STORAGE, queuedFailure.category());
+      assertInstanceOf(IllegalStateException.class, queuedFailure.getCause());
       execution.close();
       get(execution.drained().toCompletableFuture());
     } finally {
@@ -1208,7 +1214,15 @@ class SpannerOffloadedEventStoreTest {
                 SerializationException.class),
             new Failure(
                 "payload.deserialize", new AssertionError("injected"), AssertionError.class),
+            new Failure(
+                "beforeReadEvents",
+                new IllegalStateException("injected"),
+                IllegalStateException.class),
             new Failure("beforeReadEvents", new AssertionError("injected"), AssertionError.class),
+            new Failure(
+                "beforeReadSnapshot",
+                new IllegalStateException("injected"),
+                IllegalStateException.class),
             new Failure("beforeReadSnapshot", new AssertionError("injected"), AssertionError.class))
         .map(failure ->
             dynamicTest(

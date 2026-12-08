@@ -2,12 +2,12 @@ package com.github.j5ik2o.event.store.adapter.java.spanner;
 
 import com.github.j5ik2o.event.store.adapter.java.core.ConfigurationException;
 import com.github.j5ik2o.event.store.adapter.java.core.RetentionMode;
+import com.github.j5ik2o.event.store.adapter.java.core.StorageException;
 import com.google.cloud.spanner.DatabaseClient;
 import com.google.cloud.spanner.Dialect;
 import com.google.cloud.spanner.ReadOnlyTransaction;
 import com.google.cloud.spanner.ResultSet;
 import com.google.cloud.spanner.Statement;
-import com.google.cloud.spanner.TimestampBound;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -49,7 +49,7 @@ final class SpannerLayout {
   }
 
   static void verify(DatabaseClient client, SpannerStorageConfig config) {
-    if (client.getDialect() != Dialect.GOOGLE_STANDARD_SQL) {
+    if (dialect(client) != Dialect.GOOGLE_STANDARD_SQL) {
       throw new ConfigurationException("spanner database must use the GoogleSQL dialect");
     }
     SpannerTableNames names = config.tableNames;
@@ -104,7 +104,8 @@ final class SpannerLayout {
     expectedKeys.put(names.config, Arrays.asList("singleton"));
     String tableList = "'" + String.join("', '", expectedColumns.keySet()) + "'";
 
-    try (ReadOnlyTransaction tx = client.readOnlyTransaction(TimestampBound.strong())) {
+    try (ReadOnlyTransaction tx =
+        SpannerRead.openReadOnlyTransaction(client, "failed to verify the spanner layout")) {
       Map<String, Map<String, String>> actualColumns = new HashMap<>();
       try (ResultSet rs =
           tx.executeQuery(
@@ -167,6 +168,14 @@ final class SpannerLayout {
         throw new ConfigurationException("spanner table is missing: " + names.snapshotHistory);
       }
       verifyConfiguration(tx, config, policyExpression);
+    }
+  }
+
+  private static Dialect dialect(DatabaseClient client) {
+    try {
+      return client.getDialect();
+    } catch (IllegalStateException failure) {
+      throw new StorageException("failed to verify the spanner layout", failure);
     }
   }
 
