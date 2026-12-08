@@ -13,6 +13,7 @@ import com.google.cloud.bigtable.data.v2.models.RowCell;
 import com.google.protobuf.ByteString;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 
@@ -151,7 +152,7 @@ final class BigtableRows {
   static <T> T call(String what, Supplier<T> action) {
     try {
       return action.get();
-    } catch (ApiException failure) {
+    } catch (ApiException | RejectedExecutionException failure) {
       throw new StorageException("failed to " + what, failure);
     }
   }
