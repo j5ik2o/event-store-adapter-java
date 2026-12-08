@@ -47,7 +47,10 @@ final class SpannerTransactions {
       boolean committed = false;
       T result;
       try (TransactionManager manager = openTransactionManager(storage, failureMessage)) {
-        TransactionContext transaction = manager.begin();
+        TransactionContext transaction =
+            lastAbort instanceof AbortedException
+                ? manager.begin((AbortedException) lastAbort)
+                : manager.begin();
         result = body.run(transaction);
         if (hookId != null) {
           storage.hooks.beforeCommit(hookId);
