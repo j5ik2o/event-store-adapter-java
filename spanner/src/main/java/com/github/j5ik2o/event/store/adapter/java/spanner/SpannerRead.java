@@ -4,6 +4,7 @@ import com.github.j5ik2o.event.store.adapter.java.core.AggregateId;
 import com.github.j5ik2o.event.store.adapter.java.core.StorageException;
 import com.github.j5ik2o.event.store.adapter.java.spanner.SpannerAppend.StoredSnapshot;
 import com.google.cloud.ByteArray;
+import com.google.cloud.spanner.DatabaseClient;
 import com.google.cloud.spanner.ReadOnlyTransaction;
 import com.google.cloud.spanner.ResultSet;
 import com.google.cloud.spanner.SpannerException;
@@ -46,7 +47,9 @@ final class SpannerRead {
     SpannerKey key = SpannerKey.of(id);
     ByteArray hashPrefix = ByteArray.copyFrom(key.hashPrefix());
     SpannerTableNames names = storage.config.tableNames;
-    try (ReadOnlyTransaction tx = storage.client.readOnlyTransaction(TimestampBound.strong())) {
+    try (ReadOnlyTransaction tx =
+        openReadOnlyTransaction(
+            storage.client, "failed to read the latest snapshot from spanner")) {
       Optional<Long> head = readHead(tx, names, hashPrefix, key.aid());
       storage.hooks.beforeReadSnapshot(id);
       if (!head.isPresent()) {
@@ -80,7 +83,8 @@ final class SpannerRead {
     SpannerKey key = SpannerKey.of(id);
     ByteArray hashPrefix = ByteArray.copyFrom(key.hashPrefix());
     SpannerTableNames names = storage.config.tableNames;
-    try (ReadOnlyTransaction tx = storage.client.readOnlyTransaction(TimestampBound.strong())) {
+    try (ReadOnlyTransaction tx =
+        openReadOnlyTransaction(storage.client, "failed to read events from spanner")) {
       Optional<Long> head = readHead(tx, names, hashPrefix, key.aid());
       storage.hooks.beforeReadEvents(id);
       List<StoredEvent> events = new ArrayList<>();
@@ -120,6 +124,14 @@ final class SpannerRead {
       return events;
     } catch (SpannerException failure) {
       throw new StorageException("failed to read events from spanner", failure);
+    }
+  }
+
+  static ReadOnlyTransaction openReadOnlyTransaction(DatabaseClient client, String failureMessage) {
+    try {
+      return client.readOnlyTransaction(TimestampBound.strong());
+    } catch (IllegalStateException failure) {
+      throw new StorageException(failureMessage, failure);
     }
   }
 
