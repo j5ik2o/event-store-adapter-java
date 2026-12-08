@@ -9,7 +9,6 @@ import static com.github.j5ik2o.event.store.adapter.java.bigtable.BigtableTestFi
 import static com.github.j5ik2o.event.store.adapter.java.bigtable.BigtableTestFixtures.journalKey;
 import static com.github.j5ik2o.event.store.adapter.java.bigtable.BigtableTestFixtures.open;
 import static com.github.j5ik2o.event.store.adapter.java.bigtable.BigtableTestFixtures.prefix;
-import static com.github.j5ik2o.event.store.adapter.java.bigtable.BigtableTestFixtures.settings;
 import static com.github.j5ik2o.event.store.adapter.java.bigtable.BigtableTestFixtures.snapshot;
 import static com.github.j5ik2o.event.store.adapter.java.bigtable.BigtableTestFixtures.store;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -23,11 +22,9 @@ import com.github.j5ik2o.event.store.adapter.java.core.EventStore;
 import com.github.j5ik2o.event.store.adapter.java.core.EventStoreConfig;
 import com.github.j5ik2o.event.store.adapter.java.core.RetentionFailure;
 import com.github.j5ik2o.event.store.adapter.java.core.RetentionPolicy;
-import com.google.cloud.bigtable.data.v2.BigtableDataClient;
 import com.google.cloud.bigtable.data.v2.models.Row;
 import com.google.cloud.bigtable.data.v2.models.RowCell;
 import com.google.protobuf.ByteString;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -117,47 +114,57 @@ class BigtableFixedUpperBoundRetentionTest {
   }
 
   @Test
-  void aRetiredTailLeavesTheOlderActiveRowProtected() throws IOException {
+  void aRetiredTailLeavesTheOlderActiveRowProtected() {
     BigtableEmulator.Tables t = seed();
-    try (BigtableRecordingProxy proxy =
-            new BigtableRecordingProxy(EMULATOR.host(), EMULATOR.port());
-        BigtableDataClient data = BigtableEmulator.newDataClient("127.0.0.1", proxy.port(), null)) {
-      List<List<Long>> newerCandidates = new ArrayList<>();
-      List<RetentionFailure> newerFailures = new ArrayList<>();
-      BigtableStorageHooks hooks =
-          new BigtableStorageHooks() {
-            @Override
-            public void beforeRetentionDelete(AggregateId id, List<Long> seqNrs) {
-              newerCandidates.add(List.copyOf(seqNrs));
-              // Only B uses this proxy. Row 2 is applied, but B exits retention before row 1.
-              proxy.dropNextCheckAndMutateResponse();
-            }
-          };
-      EventStore<String, String> newer =
-          monitoredStore(
-              BigtableStorage.open(data, EMULATOR.admin(), settings(t, KEEP_ONE), hooks),
-              newerFailures);
-      observeOldAppend(
-          t,
-          "retired",
-          () -> {
-            // A has committed 2. Its tail-write hook resumes only after B returns and we read back.
-            newer.persistEventAndSnapshot(event(3), snapshot(3));
-            PhysicalRows beforeResume = new PhysicalRows(t);
-            System.out.printf(
-                "BT11 before A resumes: B(h=3) deleteCalls=%d args=%s retentionFailures=%d %s%n",
-                newerCandidates.size(), newerCandidates, newerFailures.size(), beforeResume);
-            assertAll(
-                "setup before resuming A",
-                () -> assertEquals(List.of(List.of(2L, 1L)), newerCandidates),
-                () -> assertEquals(1, newerFailures.size()),
-                () -> beforeResume.assertRows(3, "active", "retired"),
-                () -> assertHistory(readJournal(t, 3), "active"));
-          });
-      Row newerTail = readJournal(t, 3);
-      System.out.printf("BT11 after A(h=2) returned: row3=%s%n", describe(newerTail));
-      assertHistory(newerTail, "active");
-    }
+    List<List<Long>> newerCandidates = new ArrayList<>();
+    List<RetentionFailure> newerFailures = new ArrayList<>();
+    BigtableStorageHooks hooks =
+        new BigtableStorageHooks() {
+          @Override
+          public void beforeRetentionDelete(AggregateId id, List<Long> seqNrs) {
+            newerCandidates.add(List.copyOf(seqNrs));
+            // Abort B's oldest-first retention before it retires anything, then retire only row 2
+            // directly on the emulator to construct a retired tail (row 2) above an active row 1.
+            throw new IllegalStateException("injected failure before B retires");
+          }
+        };
+    EventStore<String, String> newer = monitoredStore(open(t, KEEP_ONE, hooks), newerFailures);
+    observeOldAppend(
+        t,
+        "retired",
+        () -> {
+          // A has committed 2. Its tail-write hook resumes only after B returns and row 2 is
+          // retired directly while row 1 stays active.
+          newer.persistEventAndSnapshot(event(3), snapshot(3));
+          EMULATOR
+              .data()
+              .checkAndMutateRow(
+                  com.google.cloud.bigtable.data.v2.models.ConditionalRowMutation.create(
+                          t.journal, journalKey(AID.asString(), 2))
+                      .condition(com.google.cloud.bigtable.data.v2.models.Filters.FILTERS.pass())
+                      .then(
+                          com.google.cloud.bigtable.data.v2.models.Mutation.create()
+                              .deleteCells("history", ByteString.copyFromUtf8("envelope"))
+                              .deleteCells("history", ByteString.copyFromUtf8("state"))
+                              .setCell(
+                                  "history",
+                                  ByteString.copyFromUtf8("state"),
+                                  0L,
+                                  ByteString.copyFromUtf8("retired"))));
+          PhysicalRows beforeResume = new PhysicalRows(t);
+          System.out.printf(
+              "BT11 before A resumes: B(h=3) deleteCalls=%d args=%s retentionFailures=%d %s%n",
+              newerCandidates.size(), newerCandidates, newerFailures.size(), beforeResume);
+          assertAll(
+              "setup before resuming A",
+              () -> assertEquals(List.of(List.of(1L, 2L)), newerCandidates),
+              () -> assertEquals(1, newerFailures.size()),
+              () -> beforeResume.assertRows(3, "active", "retired"),
+              () -> assertHistory(readJournal(t, 3), "active"));
+        });
+    Row newerTail = readJournal(t, 3);
+    System.out.printf("BT11 after A(h=2) returned: row3=%s%n", describe(newerTail));
+    assertHistory(newerTail, "active");
   }
 
   private static BigtableEmulator.Tables seed() {
@@ -216,7 +223,8 @@ class BigtableFixedUpperBoundRetentionTest {
 
     boolean retiredTail = "retired".equals(tailState);
     int currentHead = retiredTail ? 3 : 2;
-    List<Long> expectedVisible = "active".equals(tailState) ? List.of(1L, 2L) : List.of(1L);
+    List<Long> expectedVisible =
+        "active".equals(tailState) ? List.of(1L, 2L) : retiredTail ? List.of() : List.of(1L);
     List<String> eventPayloads =
         old.getEventsByIdSinceSeqNr(AID, 1).stream()
             .map(EventEnvelope::payload)
