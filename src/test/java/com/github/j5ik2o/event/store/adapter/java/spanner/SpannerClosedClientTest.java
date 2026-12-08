@@ -104,53 +104,57 @@ class SpannerClosedClientTest {
   @Test
   void closingClientMidOperationFailsWriteAndReadsWithStorageError() {
     String prefix = noneStore();
-    Spanner commitService = EMULATOR.newService(options -> {});
-    Spanner readEventsService = EMULATOR.newService(options -> {});
-    Spanner readSnapshotService = EMULATOR.newService(options -> {});
-    try {
-      SpannerStorage commitStorage =
-          SpannerStorage.open(
-              SpannerEmulator.client(commitService),
-              settings(prefix, SpannerRetentionPolicy.none()),
-              new SpannerStorageHooks() {
-                @Override
-                public void beforeCommit(AggregateId aggregateId) {
-                  commitService.close();
-                }
-              });
-      assertClosedStorageError(
-          () -> store(commitStorage).persistEvent(event(1)), SpannerException.class);
+    try (SpannerEmulator.IsolatedStore commitStore =
+        EMULATOR.createIsolatedStore(
+            null, SpannerEmulator.ConfigRow.matching(null, "delete", null))) {
+      Spanner commitService = EMULATOR.newService(options -> {});
+      Spanner readEventsService = EMULATOR.newService(options -> {});
+      Spanner readSnapshotService = EMULATOR.newService(options -> {});
+      try {
+        SpannerStorage commitStorage =
+            SpannerStorage.open(
+                commitStore.client(commitService),
+                settings(commitStore.prefix(), SpannerRetentionPolicy.none()),
+                new SpannerStorageHooks() {
+                  @Override
+                  public void beforeCommit(AggregateId aggregateId) {
+                    commitService.close();
+                  }
+                });
+        assertClosedStorageError(
+            () -> store(commitStorage).persistEvent(event(1)), SpannerException.class);
 
-      EventStore<String, String> seeded = store(open(prefix, SpannerRetentionPolicy.none()));
-      seeded.persistEventAndSnapshot(event(1), snapshot(1));
+        EventStore<String, String> seeded = store(open(prefix, SpannerRetentionPolicy.none()));
+        seeded.persistEventAndSnapshot(event(1), snapshot(1));
 
-      SpannerStorage readEventsStorage =
-          SpannerStorage.open(
-              SpannerEmulator.client(readEventsService),
-              settings(prefix, SpannerRetentionPolicy.none()),
-              new SpannerStorageHooks() {
-                @Override
-                public void beforeReadEvents(AggregateId aggregateId) {
-                  readEventsService.close();
-                }
-              });
-      assertClosedStorageError(
-          () -> store(readEventsStorage).getEventsByIdSinceSeqNr(AID, 0), SpannerException.class);
+        SpannerStorage readEventsStorage =
+            SpannerStorage.open(
+                SpannerEmulator.client(readEventsService),
+                settings(prefix, SpannerRetentionPolicy.none()),
+                new SpannerStorageHooks() {
+                  @Override
+                  public void beforeReadEvents(AggregateId aggregateId) {
+                    readEventsService.close();
+                  }
+                });
+        assertClosedStorageError(
+            () -> store(readEventsStorage).getEventsByIdSinceSeqNr(AID, 0), SpannerException.class);
 
-      SpannerStorage readSnapshotStorage =
-          SpannerStorage.open(
-              SpannerEmulator.client(readSnapshotService),
-              settings(prefix, SpannerRetentionPolicy.none()),
-              new SpannerStorageHooks() {
-                @Override
-                public void beforeReadSnapshot(AggregateId aggregateId) {
-                  readSnapshotService.close();
-                }
-              });
-      assertClosedStorageError(
-          () -> store(readSnapshotStorage).getLatestSnapshotById(AID), SpannerException.class);
-    } finally {
-      closeIfOpen(commitService, readEventsService, readSnapshotService);
+        SpannerStorage readSnapshotStorage =
+            SpannerStorage.open(
+                SpannerEmulator.client(readSnapshotService),
+                settings(prefix, SpannerRetentionPolicy.none()),
+                new SpannerStorageHooks() {
+                  @Override
+                  public void beforeReadSnapshot(AggregateId aggregateId) {
+                    readSnapshotService.close();
+                  }
+                });
+        assertClosedStorageError(
+            () -> store(readSnapshotStorage).getLatestSnapshotById(AID), SpannerException.class);
+      } finally {
+        closeIfOpen(commitService, readEventsService, readSnapshotService);
+      }
     }
   }
 
