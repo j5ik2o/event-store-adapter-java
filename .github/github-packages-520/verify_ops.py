@@ -77,7 +77,9 @@ def verify_pom(pom_bytes: bytes, expected: dict) -> None:
             fields[name] = (child.text or "").strip()
     for key in POM_FIELDS:
         if fields.get(key) != expected[key]:
-            raise VerifyError(f"POM {key} mismatch: expected {expected[key]!r}, got {fields.get(key)!r}")
+            raise VerifyError(
+                f"POM {key} mismatch: expected {expected[key]!r}, got {fields.get(key)!r}"
+            )
 
 
 def _origin(url: str) -> tuple[str, str, int]:
@@ -128,7 +130,9 @@ def fetch_bytes(url: str, token: str) -> bytes:
         exc.close()
         raise VerifyError(f"HTTP {exc.code} while fetching {url}") from exc
     except urllib.error.URLError as exc:
-        raise VerifyError(f"transport error while fetching {url}: {exc.reason}") from exc
+        raise VerifyError(
+            f"transport error while fetching {url}: {exc.reason}"
+        ) from exc
     if status != 200:
         raise VerifyError(f"HTTP {status} while fetching {url}")
     return body
@@ -142,7 +146,9 @@ def _expected_pom(entry: dict) -> dict:
     }
 
 
-def verify_published(maven_url: str, token: str, coords: dict, manifest: dict, dest_dir: Path) -> dict:
+def verify_published(
+    maven_url: str, token: str, coords: dict, manifest: dict, dest_dir: Path
+) -> dict:
     verify_manifest_matches_coordinates(coords, manifest)
     destination = reset_dir(dest_dir)
     base_url = maven_url.rstrip("/")
@@ -153,7 +159,9 @@ def verify_published(maven_url: str, token: str, coords: dict, manifest: dict, d
             data = fetch_bytes(f"{base_url}/{rel}", token)
             actual = sha256_bytes(data)
             if actual != manifest[rel]:
-                raise VerifyError(f"hash mismatch for {rel}: expected {manifest[rel]}, got {actual}")
+                raise VerifyError(
+                    f"hash mismatch for {rel}: expected {manifest[rel]}, got {actual}"
+                )
             if role == "pom":
                 verify_pom(data, _expected_pom(entry))
             target = (destination / rel).resolve()
@@ -197,7 +205,9 @@ def build_consumer_build_gradle(coords: dict, maven_url: str) -> str:
         "dependencies {",
     ]
     for entry in coords["coordinates"]:
-        lines.append(f'    implementation "{entry["group_id"]}:{entry["artifact_id"]}:{entry["version"]}"')
+        lines.append(
+            f'    implementation "{entry["group_id"]}:{entry["artifact_id"]}:{entry["version"]}"'
+        )
     lines.extend(
         [
             "}",
@@ -218,7 +228,9 @@ def build_consumer_build_gradle(coords: dict, maven_url: str) -> str:
 def write_consumer_project(consumer_dir: Path, coords: dict, maven_url: str) -> dict:
     root = reset_dir(consumer_dir)
     (root / "settings.gradle").write_text(build_consumer_settings(), encoding="utf-8")
-    (root / "build.gradle").write_text(build_consumer_build_gradle(coords, maven_url), encoding="utf-8")
+    (root / "build.gradle").write_text(
+        build_consumer_build_gradle(coords, maven_url), encoding="utf-8"
+    )
     return {"consumer_dir": str(root), "build": str(root / "build.gradle")}
 
 
@@ -257,7 +269,9 @@ def verify_resolved_jars(coords: dict, manifest: dict, gradle_home: Path) -> dic
 
 def _cmd_fetch_verify(args: argparse.Namespace) -> int:
     coords = load_coordinates(args.coordinates)
-    manifest = load_manifest(args.manifest, expected_manifest_sha256=coords["payload_manifest_sha256"])
+    manifest = load_manifest(
+        args.manifest, expected_manifest_sha256=coords["payload_manifest_sha256"]
+    )
     token = os.environ.get(args.token_env, "")
     if not token:
         raise VerifyError(f"{args.token_env} is empty")
@@ -280,7 +294,9 @@ def _cmd_write_consumer(args: argparse.Namespace) -> int:
 
 def _cmd_verify_resolved(args: argparse.Namespace) -> int:
     coords = load_coordinates(args.coordinates)
-    manifest = load_manifest(args.manifest, expected_manifest_sha256=coords["payload_manifest_sha256"])
+    manifest = load_manifest(
+        args.manifest, expected_manifest_sha256=coords["payload_manifest_sha256"]
+    )
     result = verify_resolved_jars(coords, manifest, args.gradle_home)
     print(json.dumps(result, indent=2))
     return 0

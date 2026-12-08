@@ -108,7 +108,9 @@ def run_publish(
     options: DeployOptions = _DEFAULT_DEPLOY_OPTIONS,
 ) -> dict:
     if repository != coords["repository"]:
-        raise MirrorError(f"repository mismatch: expected {coords['repository']}, got {repository}")
+        raise MirrorError(
+            f"repository mismatch: expected {coords['repository']}, got {repository}"
+        )
     target_url = options.repository_url or coords["maven_url"]
     extract_dir = work_dir / "extracted"
     verified = verify_and_extract_archive(
@@ -123,8 +125,12 @@ def run_publish(
     if not target_url.startswith("file://"):
         settings_path = work_dir / "settings.xml"
         write_maven_settings(settings_path, options.repository_id)
-        if not options.dry_run and (not os.environ.get("GITHUB_ACTOR") or not os.environ.get("GITHUB_TOKEN")):
-            raise MirrorError("GITHUB_ACTOR and GITHUB_TOKEN must be set for remote deploy")
+        if not options.dry_run and (
+            not os.environ.get("GITHUB_ACTOR") or not os.environ.get("GITHUB_TOKEN")
+        ):
+            raise MirrorError(
+                "GITHUB_ACTOR and GITHUB_TOKEN must be set for remote deploy"
+            )
 
     commands = build_all_deploy_commands(
         coords=coords,
@@ -143,7 +149,10 @@ def run_publish(
 
     deployed: list[str] = []
     for artifact_id, cmd in commands:
-        print(f"Deploying {coords['group_id']}:{artifact_id}:{coords['version']} ...", flush=True)
+        print(
+            f"Deploying {coords['group_id']}:{artifact_id}:{coords['version']} ...",
+            flush=True,
+        )
         proc = subprocess.run(cmd, check=False)
         if proc.returncode != 0:
             raise MirrorError(

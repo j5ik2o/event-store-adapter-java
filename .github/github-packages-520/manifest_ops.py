@@ -47,7 +47,13 @@ def validate_relative_posix_path(rel_path: str) -> str:
     return normalized
 
 
-def _validate_coordinate_entry(entry: object, group_id: str, version: str, seen_artifacts: set[str], seen_files: set[str]) -> None:
+def _validate_coordinate_entry(
+    entry: object,
+    group_id: str,
+    version: str,
+    seen_artifacts: set[str],
+    seen_files: set[str],
+) -> None:
     if not isinstance(entry, dict):
         raise MirrorError("coordinate entry must be an object")
     for key in ("group_id", "artifact_id", "version", "package_name"):
@@ -61,7 +67,9 @@ def _validate_coordinate_entry(entry: object, group_id: str, version: str, seen_
     seen_artifacts.add(entry["artifact_id"])
     files = entry.get("files")
     if not isinstance(files, dict) or set(files) != set(REQUIRED_FILE_ROLES):
-        raise MirrorError(f"coordinate {entry['artifact_id']} must define {REQUIRED_FILE_ROLES}")
+        raise MirrorError(
+            f"coordinate {entry['artifact_id']} must define {REQUIRED_FILE_ROLES}"
+        )
     for role in REQUIRED_FILE_ROLES:
         rel = validate_relative_posix_path(files[role])
         if rel in seen_files:
@@ -89,17 +97,25 @@ def load_coordinates(path: Path) -> dict:
     ):
         if not isinstance(data.get(key), str) or not data[key]:
             raise MirrorError(f"coordinates.json missing or empty {key!r}")
-    if not HEX40_RE.match(data["tag_object_sha"]) or not HEX40_RE.match(data["commit_sha"]):
-        raise MirrorError("coordinates.json tag/commit SHA must be 40-char lowercase hex")
+    if not HEX40_RE.match(data["tag_object_sha"]) or not HEX40_RE.match(
+        data["commit_sha"]
+    ):
+        raise MirrorError(
+            "coordinates.json tag/commit SHA must be 40-char lowercase hex"
+        )
     if not HEX64_RE.match(data["payload_manifest_sha256"]):
-        raise MirrorError("coordinates.json payload_manifest_sha256 must be 64-char lowercase hex")
+        raise MirrorError(
+            "coordinates.json payload_manifest_sha256 must be 64-char lowercase hex"
+        )
     coords = data.get("coordinates")
     if not isinstance(coords, list) or not coords:
         raise MirrorError("coordinates.json coordinates must be a non-empty list")
     seen_artifacts: set[str] = set()
     seen_files: set[str] = set()
     for entry in coords:
-        _validate_coordinate_entry(entry, data["group_id"], data["version"], seen_artifacts, seen_files)
+        _validate_coordinate_entry(
+            entry, data["group_id"], data["version"], seen_artifacts, seen_files
+        )
     return data
 
 
@@ -111,18 +127,24 @@ def expected_coordinate_files(coords: dict) -> set[str]:
     }
 
 
-def load_manifest(path: Path, expected_manifest_sha256: str | None = None) -> dict[str, str]:
+def load_manifest(
+    path: Path, expected_manifest_sha256: str | None = None
+) -> dict[str, str]:
     try:
         raw = path.read_bytes()
     except OSError as exc:
         raise MirrorError(f"failed to read manifest {path}: {exc}") from exc
     actual_sha = sha256_bytes(raw)
     if expected_manifest_sha256 is not None and actual_sha != expected_manifest_sha256:
-        raise MirrorError(f"manifest SHA-256 mismatch: expected {expected_manifest_sha256}, got {actual_sha}")
+        raise MirrorError(
+            f"manifest SHA-256 mismatch: expected {expected_manifest_sha256}, got {actual_sha}"
+        )
     entries: dict[str, str] = {}
     for line_no, line in enumerate(raw.decode("utf-8").splitlines(), start=1):
         if "  " not in line:
-            raise MirrorError(f"manifest line {line_no} malformed: expected '<sha256>  <path>'")
+            raise MirrorError(
+                f"manifest line {line_no} malformed: expected '<sha256>  <path>'"
+            )
         digest, rel_path = line.split("  ", 1)
         if not HEX64_RE.match(digest):
             raise MirrorError(f"manifest line {line_no} invalid SHA-256: {digest!r}")
@@ -145,7 +167,9 @@ def verify_manifest_matches_coordinates(coords: dict, manifest: dict[str, str]) 
 
 
 def run_git(git_dir: Path, *args: str) -> str:
-    proc = subprocess.run(["git", "-C", str(git_dir), *args], capture_output=True, text=True, check=False)
+    proc = subprocess.run(
+        ["git", "-C", str(git_dir), *args], capture_output=True, text=True, check=False
+    )
     if proc.returncode != 0:
         raise MirrorError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
     return proc.stdout.strip()
@@ -162,7 +186,9 @@ def verify_tag(
     rest_tag_object: dict | None = None,
 ) -> dict:
     if repository != coords["repository"]:
-        raise MirrorError(f"repository mismatch: expected {coords['repository']}, got {repository}")
+        raise MirrorError(
+            f"repository mismatch: expected {coords['repository']}, got {repository}"
+        )
     tag = coords["tag"]
     ref_name = f"refs/tags/{tag}"
     if git_dir is not None:
@@ -172,12 +198,20 @@ def verify_tag(
     if tag_type != "tag":
         raise MirrorError(f"{ref_name} must be an annotated tag, got {tag_type!r}")
     if tag_object_sha != coords["tag_object_sha"]:
-        raise MirrorError(f"{ref_name} object SHA mismatch: expected {coords['tag_object_sha']}, got {tag_object_sha}")
+        raise MirrorError(
+            f"{ref_name} object SHA mismatch: expected {coords['tag_object_sha']}, got {tag_object_sha}"
+        )
     if commit_sha != coords["commit_sha"]:
-        raise MirrorError(f"{ref_name} commit SHA mismatch: expected {coords['commit_sha']}, got {commit_sha}")
+        raise MirrorError(
+            f"{ref_name} commit SHA mismatch: expected {coords['commit_sha']}, got {commit_sha}"
+        )
     if rest_tag_ref is not None:
         obj = rest_tag_ref.get("object") or {}
-        if rest_tag_ref.get("ref") != ref_name or obj.get("type") != "tag" or obj.get("sha") != coords["tag_object_sha"]:
+        if (
+            rest_tag_ref.get("ref") != ref_name
+            or obj.get("type") != "tag"
+            or obj.get("sha") != coords["tag_object_sha"]
+        ):
             raise MirrorError(f"REST tag ref mismatch: {rest_tag_ref!r}")
     if rest_tag_object is not None:
         obj = rest_tag_object.get("object") or {}
@@ -196,31 +230,47 @@ def verify_tag(
     }
 
 
-def collect_and_verify_repository(coords: dict, manifest: dict[str, str], repository_dir: Path) -> list[tuple[str, Path]]:
+def collect_and_verify_repository(
+    coords: dict, manifest: dict[str, str], repository_dir: Path
+) -> list[tuple[str, Path]]:
     verify_manifest_matches_coordinates(coords, manifest)
     group_root = repository_dir / coords["group_id"].replace(".", "/")
     if not group_root.is_dir():
-        raise MirrorError(f"expected Maven group directory does not exist: {group_root}")
+        raise MirrorError(
+            f"expected Maven group directory does not exist: {group_root}"
+        )
     expected_artifacts = sorted(entry["artifact_id"] for entry in coords["coordinates"])
     found_artifacts = sorted(child.name for child in group_root.iterdir())
     if found_artifacts != expected_artifacts:
-        raise MirrorError(f"artifacts under {group_root} are {found_artifacts}, expected {expected_artifacts}")
+        raise MirrorError(
+            f"artifacts under {group_root} are {found_artifacts}, expected {expected_artifacts}"
+        )
     version = coords["version"]
     found_files: dict[str, Path] = {}
     for artifact in expected_artifacts:
         artifact_dir = group_root / artifact
         if not artifact_dir.is_dir() or artifact_dir.is_symlink():
             raise MirrorError(f"artifact path is not a directory: {artifact_dir}")
-        non_meta = sorted(c.name for c in artifact_dir.iterdir() if c.name not in IGNORED_LOCAL_METADATA)
+        non_meta = sorted(
+            c.name
+            for c in artifact_dir.iterdir()
+            if c.name not in IGNORED_LOCAL_METADATA
+        )
         if non_meta != [version]:
-            raise MirrorError(f"{artifact_dir} contains {non_meta}, expected only version {version}")
+            raise MirrorError(
+                f"{artifact_dir} contains {non_meta}, expected only version {version}"
+            )
         version_dir = artifact_dir / version
         if not version_dir.is_dir() or version_dir.is_symlink():
             raise MirrorError(f"version path is not a directory: {version_dir}")
         for item in sorted(version_dir.rglob("*")):
             if item.is_symlink() or not item.is_file():
-                raise MirrorError(f"unexpected non-regular entry in version dir: {item}")
-            rel = validate_relative_posix_path(item.relative_to(repository_dir).as_posix())
+                raise MirrorError(
+                    f"unexpected non-regular entry in version dir: {item}"
+                )
+            rel = validate_relative_posix_path(
+                item.relative_to(repository_dir).as_posix()
+            )
             found_files[rel] = item
     if set(found_files) != set(manifest):
         raise MirrorError(
@@ -237,11 +287,15 @@ def collect_and_verify_repository(coords: dict, manifest: dict[str, str], reposi
     return [(rel, found_files[rel]) for rel in sorted(found_files)]
 
 
-def write_deterministic_tar_gz(files: list[tuple[str, Path]], output_archive: Path) -> str:
+def write_deterministic_tar_gz(
+    files: list[tuple[str, Path]], output_archive: Path
+) -> str:
     output_archive.parent.mkdir(parents=True, exist_ok=True)
     with output_archive.open("wb") as raw_out:
         with gzip.GzipFile(filename="", mode="wb", fileobj=raw_out, mtime=0) as gz_out:
-            with tarfile.open(fileobj=gz_out, mode="w", format=tarfile.PAX_FORMAT) as tar:
+            with tarfile.open(
+                fileobj=gz_out, mode="w", format=tarfile.PAX_FORMAT
+            ) as tar:
                 for rel, src in sorted(files, key=lambda item: item[0]):
                     data = src.read_bytes()
                     info = tarfile.TarInfo(name=rel)
@@ -263,11 +317,15 @@ def package_payload(
     output_archive: Path,
     output_digest: Path,
 ) -> dict:
-    manifest = load_manifest(manifest_path, expected_manifest_sha256=coords["payload_manifest_sha256"])
+    manifest = load_manifest(
+        manifest_path, expected_manifest_sha256=coords["payload_manifest_sha256"]
+    )
     verified_files = collect_and_verify_repository(coords, manifest, repository_dir)
     archive_sha256 = write_deterministic_tar_gz(verified_files, output_archive)
     output_digest.parent.mkdir(parents=True, exist_ok=True)
-    output_digest.write_text(f"{archive_sha256}  {output_archive.name}\n", encoding="utf-8")
+    output_digest.write_text(
+        f"{archive_sha256}  {output_archive.name}\n", encoding="utf-8"
+    )
     return {
         "file_count": len(verified_files),
         "manifest_sha256": coords["payload_manifest_sha256"],
@@ -283,10 +341,14 @@ def parse_digest_file(path: Path, expected_filename: str) -> str:
     except OSError as exc:
         raise MirrorError(f"failed to read digest file {path}: {exc}") from exc
     if len(lines) != 1 or "  " not in lines[0]:
-        raise MirrorError(f"digest file {path} must contain exactly one '<sha256>  <name>' line")
+        raise MirrorError(
+            f"digest file {path} must contain exactly one '<sha256>  <name>' line"
+        )
     digest, filename = lines[0].split("  ", 1)
     if not HEX64_RE.match(digest) or filename != expected_filename:
-        raise MirrorError(f"digest file {path} invalid or filename mismatch ({filename!r})")
+        raise MirrorError(
+            f"digest file {path} invalid or filename mismatch ({filename!r})"
+        )
     return digest
 
 
@@ -300,14 +362,20 @@ def verify_and_extract_archive(
 ) -> dict:
     if not HEX64_RE.match(expected_archive_sha256):
         raise MirrorError("expected_archive_sha256 must be 64-char lowercase hex")
-    manifest = load_manifest(manifest_path, expected_manifest_sha256=coords["payload_manifest_sha256"])
+    manifest = load_manifest(
+        manifest_path, expected_manifest_sha256=coords["payload_manifest_sha256"]
+    )
     verify_manifest_matches_coordinates(coords, manifest)
     file_digest = parse_digest_file(digest_path, archive_path.name)
     if file_digest != expected_archive_sha256:
-        raise MirrorError(f"digest file mismatch: expected {expected_archive_sha256}, got {file_digest}")
+        raise MirrorError(
+            f"digest file mismatch: expected {expected_archive_sha256}, got {file_digest}"
+        )
     actual_archive_sha = sha256_file(archive_path)
     if actual_archive_sha != expected_archive_sha256:
-        raise MirrorError(f"archive SHA-256 mismatch: expected {expected_archive_sha256}, got {actual_archive_sha}")
+        raise MirrorError(
+            f"archive SHA-256 mismatch: expected {expected_archive_sha256}, got {actual_archive_sha}"
+        )
     extract_dir.mkdir(parents=True, exist_ok=True)
     extract_root = extract_dir.resolve()
     seen_members: set[str] = set()
@@ -316,7 +384,9 @@ def verify_and_extract_archive(
             members = tar.getmembers()
             for member in members:
                 if not member.isfile():
-                    raise MirrorError(f"archive contains non-regular member: {member.name!r}")
+                    raise MirrorError(
+                        f"archive contains non-regular member: {member.name!r}"
+                    )
                 rel = validate_relative_posix_path(member.name)
                 if rel in seen_members:
                     raise MirrorError(f"archive contains duplicate member: {rel}")
@@ -340,7 +410,9 @@ def verify_and_extract_archive(
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(data)
     except (OSError, tarfile.TarError, EOFError) as exc:
-        raise MirrorError(f"failed to extract verified archive {archive_path}: {exc}") from exc
+        raise MirrorError(
+            f"failed to extract verified archive {archive_path}: {exc}"
+        ) from exc
     return {
         "archive_sha256": actual_archive_sha,
         "manifest_sha256": coords["payload_manifest_sha256"],
