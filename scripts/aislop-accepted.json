@@ -7,7 +7,6 @@
     "security"
   ],
   "missingToolsAllowed": {
-    "ruff": "このリポジトリは Java だけで、Python の道具 ruff を導入しない。format は整形器が無いこと、lint は PMD が無いことを欠けた道具として記録する。",
     "pmd": "このリポジトリは Java だけで、PMD を導入しない。lint エンジンは oxlint（JavaScript/TypeScript）で動き、Java 向けの PMD が見つからないことを欠けた道具として記録する。",
     "google-java-format": "このリポジトリは Java の整形を Gradle の spotless で行う。format エンジンが使う google-java-format は aislop の場所から見つからないため、欠けた道具として記録される。"
   },
@@ -397,13 +396,13 @@
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/search-page.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/search-page.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
@@ -421,7 +420,7 @@
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/search-page.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
@@ -643,13 +642,13 @@
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/search.js",
-          "message": "Parameter 'event' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'event' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/search.js",
-          "message": "Parameter 'ui' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'ui' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
@@ -733,19 +732,19 @@
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/script.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/script.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/script.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
@@ -757,43 +756,43 @@
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/script.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/script.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/script.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/script.js",
-          "message": "Parameter 'idx' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'idx' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/script.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/script.js",
-          "message": "Parameter 'e' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'e' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
           "rule": "eslint/no-unused-vars",
           "file": "docs/javadoc/script-files/script.js",
-          "message": "Parameter 'entries' is declared but never used. Unused parameters should start with a '_'."
+          "message": "Parameter 'entries' is declared but never used. Unused parameters should match /^_./."
         },
         {
           "engine": "lint",
@@ -1237,18 +1236,6 @@
           "rule": "ai-slop/narrative-comment",
           "file": "bigtable/src/main/java/com/github/j5ik2o/event/store/adapter/java/bigtable/BigtableRows.java",
           "message": "Narrative comment block (decorative separator)"
-        },
-        {
-          "engine": "ai-slop",
-          "rule": "ai-slop/narrative-comment",
-          "file": "bigtable/src/main/java/com/github/j5ik2o/event/store/adapter/java/bigtable/BigtableStorageHooks.java",
-          "message": "Narrative comment block (cross-reference commentary)"
-        },
-        {
-          "engine": "ai-slop",
-          "rule": "ai-slop/narrative-comment",
-          "file": "dynamodb/src/main/java/com/github/j5ik2o/event/store/adapter/java/dynamodb/DynamoDbItemSize.java",
-          "message": "Narrative comment block (cross-reference commentary)"
         },
         {
           "engine": "security",

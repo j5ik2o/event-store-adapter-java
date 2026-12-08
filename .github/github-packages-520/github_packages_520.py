@@ -103,8 +103,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _dispatch(args: argparse.Namespace, coords: dict) -> int:
     if args.command == "verify-tag":
-        rest_ref = json.loads(args.rest_tag_ref_json.read_text(encoding="utf-8")) if args.rest_tag_ref_json else None
-        rest_obj = json.loads(args.rest_tag_object_json.read_text(encoding="utf-8")) if args.rest_tag_object_json else None
+        rest_ref = (
+            json.loads(args.rest_tag_ref_json.read_text(encoding="utf-8"))
+            if args.rest_tag_ref_json
+            else None
+        )
+        rest_obj = (
+            json.loads(args.rest_tag_object_json.read_text(encoding="utf-8"))
+            if args.rest_tag_object_json
+            else None
+        )
         result = verify_tag(
             coords=coords,
             repository=args.repository,
@@ -124,7 +132,9 @@ def _dispatch(args: argparse.Namespace, coords: dict) -> int:
             output_digest=args.output_digest,
         )
         if args.github_output is not None:
-            write_github_output(args.github_output, "archive_sha256", result["archive_sha256"])
+            write_github_output(
+                args.github_output, "archive_sha256", result["archive_sha256"]
+            )
         print(json.dumps(result, indent=2))
         return 0
 

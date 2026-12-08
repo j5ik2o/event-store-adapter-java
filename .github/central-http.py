@@ -6,6 +6,7 @@ DEADLINE があるあいだ（precheck・wait・confirm を with_deadline で動
 本文が少しずつ届く場合の打ち切り方（read_body・Watchdog）は event-store-adapter-rs#375（81edc85）の写し。
 見出しまでの締め切り（http が照会を別のスレッドで動かし、締め切りまでしか待たない）は #871 で足した。
 """
+
 import http.client as http_client  # 関数 http と名前がぶつからないように
 import socket
 import threading
@@ -34,9 +35,9 @@ DEADLINE = None
 def response_socket(response):
     """応答の socket。CPython の http.client では、HTTPResponse.fp は socket.makefile('rb') の BufferedReader で、
     その raw（SocketIO）が socket を持つ。HTTPError は fp に HTTPResponse を持つ。取れなければ None。"""
-    fp = getattr(response, 'fp', None)
-    raw = getattr(fp, 'raw', None)
-    sock = getattr(raw, '_sock', None)
+    fp = getattr(response, "fp", None)
+    raw = getattr(fp, "raw", None)
+    sock = getattr(raw, "_sock", None)
     return sock if isinstance(sock, socket.socket) else None
 
 
@@ -64,7 +65,9 @@ class Watchdog:
 
     def raise_failure(self):
         if self.failure is not None:
-            raise TimeoutError(f'could not shut the socket down at the deadline: {self.failure}') from self.failure
+            raise TimeoutError(
+                f"could not shut the socket down at the deadline: {self.failure}"
+            ) from self.failure
 
 
 def read_body(response, deadline, timeout):
@@ -78,26 +81,28 @@ def read_body(response, deadline, timeout):
     if deadline is None:
         return response.read()
     sock = response_socket(response)
-    read = getattr(response, 'read1', None) or response.read
+    read = getattr(response, "read1", None) or response.read
     watchdog = Watchdog(sock, deadline.remaining()) if sock is not None else None
     try:
         chunks = []
         while True:
             left = deadline.remaining()
             if left <= 0:
-                raise TimeoutError('the deadline passed while reading the body')
-            if sock is not None and sock.fileno() >= 0:   # 本文を読み終えると http.client が socket を閉じる
+                raise TimeoutError("the deadline passed while reading the body")
+            if (
+                sock is not None and sock.fileno() >= 0
+            ):  # 本文を読み終えると http.client が socket を閉じる
                 sock.settimeout(min(timeout, left))
             chunk = read(BODY_CHUNK)
             if not chunk:
                 break
             chunks.append(chunk)
         if deadline.remaining() <= 0:
-            raise TimeoutError('the deadline passed while reading the body')
-        body = b''.join(chunks)
+            raise TimeoutError("the deadline passed while reading the body")
+        body = b"".join(chunks)
         # read1 は、Content-Length より短く閉じた本文でも例外を投げずに b'' を返す（read() は IncompleteRead を投げる）。
         # 残りがあれば途中で切れた応答で、受け取った部分を使わない（#871 の Devin の指摘）。chunked は read1 が投げる
-        left_bytes = getattr(response, 'length', None)
+        left_bytes = getattr(response, "length", None)
         if isinstance(left_bytes, int) and left_bytes > 0:
             raise http_client.IncompleteRead(body, left_bytes)
         return body
@@ -109,16 +114,26 @@ def read_body(response, deadline, timeout):
 
 def query(method, url, headers, body, timeout, deadline):
     """1回の照会。(状態の番号, 本文)。接続の失敗、時間切れ、本文の途中の切断は (None, b'')。"""
-    request = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+    request = urllib.request.Request(
+        url, data=body, method=method, headers=headers or {}
+    )
     try:
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 return response.status, read_body(response, deadline, timeout)
         except urllib.error.HTTPError as error:
             with error:
-                return error.code, read_body(getattr(error, 'fp', None) or error, deadline, timeout)
-    except (urllib.error.URLError, http_client.HTTPException, TimeoutError, OSError, ValueError):
-        return None, b''
+                return error.code, read_body(
+                    getattr(error, "fp", None) or error, deadline, timeout
+                )
+    except (
+        urllib.error.URLError,
+        http_client.HTTPException,
+        TimeoutError,
+        OSError,
+        ValueError,
+    ):
+        return None, b""
 
 
 def http(method, url, headers=None, body=None, timeout=60):
@@ -135,31 +150,39 @@ def http(method, url, headers=None, body=None, timeout=60):
         return query(method, url, headers, body, timeout, None)
     left = deadline.remaining()
     if left <= 0:
-        return None, b''
+        return None, b""
     outcome = []
 
     def run():
         try:
-            outcome.append(('result', query(method, url, headers, body, min(timeout, left), deadline)))
-        except BaseException as error:   # 想定の外の誤りは、呼んだ側で投げ直す（握りつぶさない）
-            outcome.append(('error', error))
+            outcome.append(
+                (
+                    "result",
+                    query(method, url, headers, body, min(timeout, left), deadline),
+                )
+            )
+        except (
+            BaseException
+        ) as error:  # 想定の外の誤りは、呼んだ側で投げ直す（握りつぶさない）
+            outcome.append(("error", error))
 
     worker = threading.Thread(target=run, daemon=True)
     worker.start()
     worker.join(left)
     if not outcome:
-        return None, b''
+        return None, b""
     kind, value = outcome[0]
-    if kind == 'error':
+    if kind == "error":
         raise value
     return value
 
 
 def with_deadline(command):
     """precheck・wait・confirm を、--deadline 秒の締め切りの中で動かす。待ちは残り時間を超えない。"""
+
     def run(args, sleep=time.sleep, monotonic=time.monotonic, **kwargs):
         global DEADLINE
-        deadline = Deadline(getattr(args, 'deadline', 3600), monotonic)
+        deadline = Deadline(getattr(args, "deadline", 3600), monotonic)
         DEADLINE = deadline
 
         def bounded_sleep(seconds):
@@ -169,6 +192,7 @@ def with_deadline(command):
             return command(args, sleep=bounded_sleep, deadline=deadline, **kwargs)
         finally:
             DEADLINE = None
+
     run.__name__ = command.__name__
     run.__doc__ = command.__doc__
     return run

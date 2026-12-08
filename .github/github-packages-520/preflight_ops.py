@@ -22,8 +22,13 @@ class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         parsed = urllib.parse.urlparse(newurl)
-        if parsed.scheme != self._expected_scheme or parsed.netloc != self._expected_netloc:
-            raise MirrorError(f"refused cross-origin redirect to {parsed.scheme}://{parsed.netloc}")
+        if (
+            parsed.scheme != self._expected_scheme
+            or parsed.netloc != self._expected_netloc
+        ):
+            raise MirrorError(
+                f"refused cross-origin redirect to {parsed.scheme}://{parsed.netloc}"
+            )
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -62,7 +67,10 @@ def http_get_paginated(
         if pages > MAX_API_PAGES:
             raise MirrorError(f"pagination exceeded {MAX_API_PAGES} pages")
         parsed_url = urllib.parse.urlparse(url)
-        if parsed_url.scheme != parsed_base.scheme or parsed_url.netloc != parsed_base.netloc:
+        if (
+            parsed_url.scheme != parsed_base.scheme
+            or parsed_url.netloc != parsed_base.netloc
+        ):
             raise MirrorError("refused cross-origin pagination URL")
 
         req = urllib.request.Request(
@@ -85,18 +93,28 @@ def http_get_paginated(
             err.close()
             if code == 404 and allow_404 and pages == 1:
                 return 404, [], 1
-            raise MirrorError(f"GitHub API GET {parsed_url.path} failed with HTTP {code}") from None
+            raise MirrorError(
+                f"GitHub API GET {parsed_url.path} failed with HTTP {code}"
+            ) from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise MirrorError(f"GitHub API GET {parsed_url.path} transport error: {exc}") from exc
+            raise MirrorError(
+                f"GitHub API GET {parsed_url.path} transport error: {exc}"
+            ) from exc
 
         if status != 200:
-            raise MirrorError(f"GitHub API GET {parsed_url.path} returned unexpected HTTP {status}")
+            raise MirrorError(
+                f"GitHub API GET {parsed_url.path} returned unexpected HTTP {status}"
+            )
         try:
             payload = json.loads(body)
         except json.JSONDecodeError as exc:
-            raise MirrorError(f"GitHub API GET {parsed_url.path} returned invalid JSON") from exc
+            raise MirrorError(
+                f"GitHub API GET {parsed_url.path} returned invalid JSON"
+            ) from exc
         if not isinstance(payload, list):
-            raise MirrorError(f"GitHub API GET {parsed_url.path} returned non-list JSON")
+            raise MirrorError(
+                f"GitHub API GET {parsed_url.path} returned non-list JSON"
+            )
         items.extend(payload)
         next_url = parse_next_link(link_header)
         url = urllib.parse.urljoin(url, next_url) if next_url is not None else None
@@ -123,7 +141,9 @@ def _check_coordinate_versions(
     if listed is not None:
         linked_repo = (listed.get("repository") or {}).get("full_name")
         if linked_repo is not None and linked_repo != target.expected_repo:
-            raise MirrorError(f"package {package_name} is linked to {linked_repo}, expected {target.expected_repo}")
+            raise MirrorError(
+                f"package {package_name} is linked to {linked_repo}, expected {target.expected_repo}"
+            )
     encoded_pkg = urllib.parse.quote(package_name, safe="")
     status, versions_raw, pages = http_get_paginated(
         target.api_base,
@@ -169,7 +189,9 @@ def run_preflight(
     timeout: float = 30.0,
 ) -> dict:
     if repository != coords["repository"]:
-        raise MirrorError(f"repository mismatch: expected {coords['repository']}, got {repository}")
+        raise MirrorError(
+            f"repository mismatch: expected {coords['repository']}, got {repository}"
+        )
     if not token:
         raise MirrorError("GitHub token is empty; cannot authenticate preflight")
 
@@ -204,8 +226,12 @@ def run_preflight(
         )
         for entry in coords["coordinates"]
     ]
-    present_coords = [r["artifact_id"] for r in coordinate_results if r["target_version_present"]]
-    absent_coords = [r["artifact_id"] for r in coordinate_results if not r["target_version_present"]]
+    present_coords = [
+        r["artifact_id"] for r in coordinate_results if r["target_version_present"]
+    ]
+    absent_coords = [
+        r["artifact_id"] for r in coordinate_results if not r["target_version_present"]
+    ]
 
     if not present_coords:
         decision = "all_absent"
