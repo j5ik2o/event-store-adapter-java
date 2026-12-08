@@ -14,18 +14,19 @@ read -r -a Q <<< "${QUINT:-quint}"
 mode="${1:-ci}"
 SEED=7
 STEPS=30
-POSITIVE_ALL=(java javaReleasesOnly kotlin kotlinNoManual kotlinReleasesOnly scala scalaNoManual scalaReleasesOnly rs go javaR2aOnly scalaBeforeR5 javaR2b javaR2bReleasesOnly)
+POSITIVE_ALL=(java javaReleasesOnly kotlin kotlinNoManual kotlinReleasesOnly scala scalaNoManual scalaReleasesOnly rs rsNoManual rsReleasesOnly rsNoLatestTagCheck rsVisibleLatest go javaR2aOnly scalaBeforeR5 javaR2b javaR2bReleasesOnly)
 # 前提を外すと破れることを示す instance と、破れる不変条件
 NEGATIVE_ALL=(kotlinNoRequired:legacyBeforeNewer scalaNoRequired:legacyBeforeNewer goManualTags:publishedOnlyFromReleasePR
   jsBefore1161:neverTimesOutAfterPublished wholeRerun:noDuplicatePublish noDeploymentCheck:noDuplicatePublish
   javaR2aPushesTags:noDuplicatePublish scalaOldBumpLive:legacyBeforeNewer noOtherDeploymentCheck:publishedMonotonic
   stepRecordDropped:noDuplicatePublish unknownIgnored:noDuplicatePublish noneSkipsQuery:noDuplicatePublish
   noneSkipsQuery:publishedMonotonic noLatestTagCheck:publishedMonotonic
-  cancelledLeftAlone:stopsAreRecoverable cancelledLeftAlone:untaggedReleaseRecoverable)
+  cancelledLeftAlone:stopsAreRecoverable cancelledLeftAlone:untaggedReleaseRecoverable
+  rsNoPrecheck:noDuplicatePublish rsNoLatestCheck:publishedMonotonic rsShortConfirm:neverTimesOutAfterPublished rsReleaseNotGated:releaseOnlyAfterConfirmed)
 POSITIVE_CI=(javaR2b javaR2bReleasesOnly)
 NEGATIVE_CI=(stepRecordDropped:noDuplicatePublish unknownIgnored:noDuplicatePublish noneSkipsQuery:noDuplicatePublish
   noLatestTagCheck:publishedMonotonic cancelledLeftAlone:stopsAreRecoverable)
-TESTS=(javaPathsTest kotlinPathsTest scalaPathsTest javaR2aOnlyTest javaR2bPathsTest confirmBoundaryTest tagRecoveryTest legacyTimeoutTest)
+TESTS=(rsPathsTest javaPathsTest kotlinPathsTest scalaPathsTest javaR2aOnlyTest javaR2bPathsTest confirmBoundaryTest tagRecoveryTest legacyTimeoutTest targetRefusesRepublishTest targetAllowsRepublishBoundaryTest)
 OCC_POSITIVE=(dynamodbOcc dynamodbOccHighContention dynamodbOccVerify dynamodbOccContentionVerify dynamodbOccRetryVerify)
 OCC_NEGATIVE=(
   noHeadOccCheck:seqNrMonotonicAndContiguous
