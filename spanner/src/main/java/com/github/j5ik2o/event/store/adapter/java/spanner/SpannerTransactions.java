@@ -48,7 +48,10 @@ final class SpannerTransactions {
       T result;
       try (TransactionManager manager =
           storage.client.transactionManager(Options.isolationLevel(IsolationLevel.SERIALIZABLE))) {
-        TransactionContext transaction = manager.begin();
+        TransactionContext transaction =
+            lastAbort instanceof AbortedException
+                ? manager.begin((AbortedException) lastAbort)
+                : manager.begin();
         result = body.run(transaction);
         if (hookId != null) {
           storage.hooks.beforeCommit(hookId);
