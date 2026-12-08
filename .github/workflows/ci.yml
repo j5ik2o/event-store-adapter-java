@@ -153,7 +153,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: j5ik2o/ci/actions/aislop-bootstrap-verify@aislop-check-v8
+      - uses: j5ik2o/ci/actions/aislop-bootstrap-verify@aislop-check-v11
       - run: npm ci
       - run: npm run check:aislop
       - run: npm run test:aislop

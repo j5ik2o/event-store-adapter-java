@@ -27,10 +27,7 @@ final class BigtableRetention {
     try {
       int keep = storage.config.retentionPolicy().keepCount().getAsInt();
       ByteString prefix = storage.prefix(id.asString());
-      List<Long> visible = storage.hooks.readHistory(id, scanActive(storage, prefix, h));
-      TreeSet<Long> history = new TreeSet<>(Collections.reverseOrder());
-      history.addAll(visible);
-      history.add(h);
+      TreeSet<Long> history = readHistory(storage, id, prefix, h);
       List<Long> expired = new ArrayList<>();
       int index = 0;
       for (Long seqNr : history) {
@@ -51,8 +48,16 @@ final class BigtableRetention {
     }
   }
 
-  /** The seq_nr of the active history rows in [1, h], read from the state cell only. */
-  private static List<Long> scanActive(BigtableStorage storage, ByteString prefix, long h) {
+  /** Active history in [1, h], including the committed tail if it has yet to be written out. */
+  private static TreeSet<Long> readHistory(
+      BigtableStorage storage, AggregateId id, ByteString prefix, long h) {
+    // BT-5 leaves the event cell on every written row, including one with no history state.
+    Filters.Filter tailMarker =
+        Filters.FILTERS
+            .chain()
+            .filter(Filters.FILTERS.key().exactMatch(BigtableKey.journalRowKey(prefix, h)))
+            .filter(BigtableRows.latestCellOf(BigtableRows.EVENT, BigtableRows.ENVELOPE))
+            .filter(Filters.FILTERS.value().strip());
     List<Row> rows =
         BigtableRows.readRange(
             storage.data,
@@ -60,23 +65,32 @@ final class BigtableRetention {
             BigtableKey.journalRowKey(prefix, 1),
             BigtableKey.journalRowKey(prefix, h + 1),
             Filters.FILTERS
-                .chain()
-                .filter(BigtableRows.column(BigtableRows.HISTORY, BigtableRows.STATE))
-                .filter(BigtableRows.latestCell()));
+                .interleave()
+                .filter(BigtableRows.latestCellOf(BigtableRows.HISTORY, BigtableRows.STATE))
+                .filter(tailMarker));
     List<Long> active = new ArrayList<>();
+    boolean tailWritten = false;
     for (Row row : rows) {
       OptionalLong seq = BigtableKey.journalSeqNr(prefix, row.getKey());
       if (!seq.isPresent()) {
         throw BigtableRead.invalid("a journal row key does not hold a seq_nr");
       }
+      if (seq.getAsLong() == h) {
+        tailWritten = true;
+      }
       ByteString state = BigtableRows.value(row, BigtableRows.HISTORY, BigtableRows.STATE);
       if (BigtableRows.ACTIVE.equals(state)) {
         active.add(seq.getAsLong());
-      } else if (!BigtableRows.RETIRED.equals(state)) {
+      } else if (state != null && !BigtableRows.RETIRED.equals(state)) {
         throw BigtableRead.invalid("a journal row holds an unknown history state");
       }
     }
-    return active;
+    TreeSet<Long> history = new TreeSet<>(Collections.reverseOrder());
+    history.addAll(storage.hooks.readHistory(id, active));
+    if (!tailWritten) {
+      history.add(h);
+    }
+    return history;
   }
 
   /**
